@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "state": "done",
+  "pid": 4242,
+  "started_unix": 1796000000,
+  "updated_unix": 1796000096,
+  "elapsed_s": 96.0,
+  "total": 1200,
+  "looked": 1200,
+  "unique": 1150,
+  "hits": 1000,
+  "translated": 120,
+  "failed": 30,
+  "failed_by_reason": {
+    "unsupported instruction": 24,
+    "does not decode": 6
+  },
+  "by_stage": {
+    "vertex": {"found": 400, "hits": 350, "translated": 40, "failed": 10},
+    "pixel": {"found": 500, "hits": 430, "translated": 55, "failed": 15},
+    "compute": {"found": 200, "hits": 180, "translated": 15, "failed": 5},
+    "mesh": {"found": 50, "hits": 40, "translated": 10, "failed": 0},
+    "other": {"found": 0, "hits": 0, "translated": 0, "failed": 0}
+  },
+  "rate_per_s": null,
+  "left_s": 0,
+  "translation_id": "0123456789abcdef"
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "at": 1796000400,
+  "groups": {
+    "translations": {"files": 1150, "bytes": 94371840, "ok": 1140, "damaged": 1, "outdated": 9, "torn_bytes": 0, "reasons": {"decode": 1, "translator": 9}},
+    "book_shaders": {"files": 1, "bytes": 8388608, "ok": 1, "damaged": 0, "outdated": 0, "torn_bytes": 0, "reasons": {}},
+    "book_pipelines": {"files": 1, "bytes": 2097152, "ok": 0, "damaged": 1, "outdated": 0, "torn_bytes": 512, "reasons": {"torn": 1}},
+    "lists": {"files": 4, "bytes": 262144, "ok": 4, "damaged": 0, "outdated": 0, "torn_bytes": 0, "reasons": {}},
+    "library": {"files": 1, "bytes": 41943040, "ok": 1, "damaged": 0, "outdated": 0, "torn_bytes": 0, "reasons": {}},
+    "parts": {"files": 4, "bytes": 5242880, "ok": 3, "damaged": 0, "outdated": 1, "torn_bytes": 0, "reasons": {"old_driver": 1}},
+    "session_parts": {"files": 0, "bytes": 0, "ok": 0, "damaged": 0, "outdated": 0, "torn_bytes": 0, "reasons": {}}
+  },
+  "deep": null
+}

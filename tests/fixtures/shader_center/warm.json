@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "pid": 5151,
+  "state": "running",
+  "why": null,
+  "set": "used",
+  "plan": {"needed": 508, "ready": 465, "todo": 37},
+  "todo": 37,
+  "done": {"made": 20, "refused": 1, "crashed": 0, "hung": 0, "outside_part": 0},
+  "done_by_kind": {
+    "vs_ps": {"made": 12, "refused": 1, "crashed": 0, "hung": 0},
+    "ms_ps": {"made": 5, "refused": 0, "crashed": 0, "hung": 0},
+    "cs": {"made": 3, "refused": 0, "crashed": 0, "hung": 0}
+  },
+  "rate_30s": 2.5,
+  "rate_session": 2.1,
+  "left_s": 8,
+  "left_basis": "warm-times",
+  "processes": {"running": 4, "allowed": 4, "asked": 10, "limited_by": "control"},
+  "commit_left_mb": 9216,
+  "disk": {"cache_free_mb": 204800, "dxcache_free_mb": 51200},
+  "parts": {"written": 2, "bytes": 1310720, "bytes_per_pipeline": 65536},
+  "started_unix": 1796000300,
+  "updated_unix": 1796000310,
+  "elapsed_s": 10.0
+}

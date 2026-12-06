@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "at": 1796000200,
+  "identity": {
+    "t16": "0123456789abcdef",
+    "driver_dotted": "610.88",
+    "adapter": "10de:2504:00000000:a1",
+    "q16": "fedcba9876543210",
+    "places_id": "5f3a9c01",
+    "places_len": 41,
+    "profile": {"console": "series-s", "rt": false}
+  },
+  "exe": {"size": 52428800, "mtime": 1796000000},
+  "set": "used",
+  "by_kind": {
+    "vs_ps": {"recorded": 600, "needed": 300, "ready": 280, "todo": 15, "refused": 2, "crashed": 1, "unlisted": 1, "no_translation": 1},
+    "ms_ps": {"recorded": 240, "needed": 120, "ready": 110, "todo": 10, "refused": 0, "crashed": 0, "unlisted": 0, "no_translation": 0},
+    "ms": {"recorded": 30, "needed": 20, "ready": 20, "todo": 0, "refused": 0, "crashed": 0, "unlisted": 0, "no_translation": 0},
+    "cs": {"recorded": 100, "needed": 60, "ready": 50, "todo": 9, "refused": 0, "crashed": 1, "unlisted": 0, "no_translation": 0},
+    "vs": {"recorded": 5, "needed": 0, "ready": 0, "todo": 0, "refused": 0, "crashed": 0, "unlisted": 0, "no_translation": 0}
+  },
+  "families": {
+    "screen": {"recorded": 40, "needed": 25, "ready": 25, "todo": 0, "refused": 0, "crashed": 0, "unlisted": 0, "no_translation": 0},
+    "rt": {"recorded": 12, "needed": 6, "ready": 4, "todo": 2, "refused": 0, "crashed": 0, "unlisted": 0, "no_translation": 0}
+  },
+  "derived": {"recorded": 10, "needed": 8, "ready": 5, "todo": 3, "refused": 0, "crashed": 0, "unlisted": 0, "no_translation": 0},
+  "unsupported_stages": 0,
+  "estimate": {"seconds": 74, "basis": "warm-times", "bytes_parts": 65536, "bytes_dxcache": 1677722},
+  "held": {"library_names": 400, "part_names": 65, "parts": 3, "parts_other_drivers": 1}
+}
