@@ -293,6 +293,27 @@
   gap: var(--s-1);
 }
 
+.page-settings .runtime__group {
+  margin-top: var(--s-3);
+}
+
+.page-settings .runtime__heading {
+  margin-top: var(--s-3);
+  font-weight: 600;
+}
+
+.page-settings .runtime__group .runtime__notes {
+  margin-top: var(--s-1);
+}
+
+.page-settings .runtime__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .page-settings .runtime__problem strong {
   font-weight: 600;
 }

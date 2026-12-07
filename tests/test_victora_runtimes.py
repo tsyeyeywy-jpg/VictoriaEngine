@@ -49,13 +49,61 @@ def _load(name: str, path: str):
 
 common = _load("victora_common", os.path.join(BACKEND, "common.py"))
 runtimes = _load("victora_runtimes_under_test", os.path.join(BACKEND, "runtimes.py"))
+starters = _load("victora_starters", os.path.join(BACKEND, "starters.py"))
 runner = _load("victora_runner_under_test", os.path.join(BACKEND, "runner.py"))
 core = common.load_core()
 common.set_language("en")
 
 VICTORY_WORDS = (b"pass --execute to start the title", b"--console <series-s|series-x>", b"VICTORY_CACHE_DIR")
 LEONIDA_WORDS = (b"pass --execute to start the title", b"--console <series-s|series-x>", b"LEONIDA_CACHE_DIR")
+CLI_WORDS = (b"pass --execute to start the title", b"--console <series-s|series-x>")
+# A fork the launcher has never heard of: its settings are ACME_*.
+ACME_WORDS = CLI_WORDS + (b"ACME_CACHE_DIR", b"ACME_DATA_DIR", b"ACME_FRAME_RATE", b"ACME_DLSS_PATH")
 MB = 1024 * 1024
+BIG = MB + 100          # an executable a folder is searched for must be at least MIN_EXE_BYTES
+
+# The starter of a fork package (bin\launch.ps1, called by series-s.cmd and series-x.cmd): the game folder from
+# game-dir.txt, options from options.ini, its own environment, an argument list handed to Start-Process.
+FORK_LAUNCH = r"""# a fork package's starter, written for this test
+param([switch]$SeriesS, [switch]$Long)
+$ErrorActionPreference = 'Stop'
+$bin = $PSScriptRoot
+$here = Split-Path -Parent $bin
+
+$gameDir = (Get-Content (Join-Path $here 'game-dir.txt') -TotalCount 1).Trim()
+$title = Join-Path $gameDir 'game_scarlett_master.exe'
+if (-not (Test-Path $title)) { throw "no game at ${title}" }
+
+$ini = Join-Path $here 'options.ini'
+$opt = @{ frame_rate = '30'; stream_budget = 'default' }
+if (Test-Path $ini) {
+    foreach ($line in Get-Content $ini) {
+        $t = ($line -replace '[;#].*$', '').Trim()
+        if (-not $t) { continue }
+        $k, $v = $t -split '=', 2 | ForEach-Object { $_.Trim().ToLowerInvariant() }
+        if ($null -eq $v -or -not $opt.ContainsKey($k)) { throw "${ini}: not an option: $line" }
+        $opt[$k] = $v
+    }
+}
+
+Get-ChildItem env:ACME_* | ForEach-Object { Remove-Item "env:$($_.Name)" }
+$env:ACME_CACHE_DIR = Join-Path $here 'cache'
+$env:ACME_DATA_DIR = Join-Path $here 'data'
+$env:ACME_FRAME_RATE = $opt['frame_rate']
+$env:ACME_DLSS_PATH = Join-Path $bin 'dlss'
+$env:ACME_MODE = 'fast'
+# $env:ACME_HIDDEN = '1'
+New-Item -ItemType Directory -Force $env:ACME_CACHE_DIR, $env:ACME_DATA_DIR | Out-Null
+Set-Location $here
+$a = @('run', "`"$title`"", '--execute')
+if ($SeriesS) { $a += @('--console', 'series-s') }
+if ($opt['stream_budget'] -ne 'default') { $a += @('--stream-budget', $opt['stream_budget']) }
+$a += '--'
+if (-not $Long) { $a += '-quickStart' }
+$p = Start-Process -FilePath (Join-Path $bin 'acme.exe') -ArgumentList $a -NoNewWindow -PassThru
+$p.WaitForExit()
+exit $p.ExitCode
+"""
 
 
 def make_pe(path: str, *, x64: bool = True, imports=("KERNEL32.dll",), words=(), size: int = 0) -> str:
@@ -128,6 +176,52 @@ def victory_package(folder: str, name: str = "victory-test build.exe", cmd: bool
               'set "VICTORY_CACHE_DIR=%VICTORA_TEST_BASE%\\cache"\n'
               f'"%~dp0{name}" run "%VICTORY_GAME_DIR%\\game_scarlett_master.exe" --console series-s --execute\n')
     return exe
+
+
+def fork_package(root: str, *, game: str | None, options: str = "; options\nframe_rate = 40\nstream_budget = 1500\n",
+                 folders: bool = True, words=ACME_WORDS, **kw) -> str:
+    """A fork package as forks ship them: bin\\acme.exe, series-s.cmd and series-x.cmd calling bin\\launch.ps1,
+    options.ini and game-dir.txt at the top. Returns the executable."""
+    exe = make_pe(os.path.join(root, "bin", "acme.exe"), words=words, size=BIG, **kw)
+    write(os.path.join(root, "series-s.cmd"),
+          '@echo off\npowershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bin\\launch.ps1" -SeriesS %*\npause\n')
+    write(os.path.join(root, "series-x.cmd"),
+          '@echo off\npowershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0bin\\launch.ps1" %*\npause\n')
+    write(os.path.join(root, "bin", "launch.ps1"), FORK_LAUNCH)
+    write(os.path.join(root, "options.ini"), options)
+    if game is not None:
+        write(os.path.join(root, "game-dir.txt"), game + "\n")
+    if folders:
+        for sub in ("cache", "data", os.path.join("bin", "dlss")):
+            os.makedirs(os.path.join(root, sub), exist_ok=True)
+    return exe
+
+
+def fork_argv(exe: str, game: str, console: str, budget: str | None = "1500", quick: bool = True) -> list[str]:
+    """What bin\\launch.ps1 of fork_package() hands to the runtime."""
+    argv = [exe, "run", os.path.join(game, "game_scarlett_master.exe"), "--execute"]
+    if console == "series-s":
+        argv += ["--console", "series-s"]
+    if budget is not None:
+        argv += ["--stream-budget", budget]
+    return argv + ["--"] + (["-quickStart"] if quick else [])
+
+
+def fork_env(root: str, frame_rate: str = "40") -> dict:
+    """The settings bin\\launch.ps1 of fork_package() sets."""
+    return {"ACME_CACHE_DIR": os.path.join(root, "cache"), "ACME_DATA_DIR": os.path.join(root, "data"),
+            "ACME_FRAME_RATE": frame_rate, "ACME_DLSS_PATH": os.path.join(root, "bin", "dlss"), "ACME_MODE": "fast"}
+
+
+def tree_state(root: str) -> dict:
+    """Every file and folder of `root` with its size and time: the same before and after = nothing was written."""
+    out = {}
+    for folder, dirs, files in os.walk(root):
+        for name in dirs + files:
+            path = os.path.join(folder, name)
+            stat = os.stat(path)
+            out[os.path.relpath(path, root)] = (stat.st_size if name in files else -1, stat.st_mtime_ns)
+    return out
 
 
 def fake_config(console: str = "series-s", command=None):
@@ -254,7 +348,8 @@ class NamesDecideNothing(Case):
     def test_a_build_of_another_family(self):
         exe = make_pe(os.path.join(self.tmp, "x.exe"), words=VICTORY_WORDS)
         check = runtimes.check_cli_exe(exe, "leonida")
-        self.assertTrue(any("LEONIDA_* settings" in str(p["text"]) for p in check["problems"]))
+        self.assertEqual(check["problems"], [], "another family's settings prefix is a limit, not a refusal")
+        self.assertTrue(any("VICTORY_*" in str(l) and "LEONIDA_*" in str(l) for l in check["limits"]), check["limits"])
         self.assertEqual(runtimes.check_cli_exe(exe)["family"], "victory")
 
     def test_files_that_are_not_runtimes_are_not_listed(self):
@@ -625,6 +720,317 @@ class Ids(unittest.TestCase):
         self.assertEqual(runtimes.inspect({"adapter": "made-up", "path": "C:\\x"})["status"], "unsupported")
 
 
+class AnyFork(Case):
+    """A runtime is what its contents say: the family comes from its settings prefix, never from its file name."""
+
+    def limits_text(self, record: dict) -> str:
+        return " ".join(str(limit) for limit in record.get("limits") or [])
+
+    def test_an_unknown_fork_whatever_its_name(self):
+        first = None
+        for name in ("acme.exe", "leonida.exe", "victory.exe"):
+            with self.subTest(name=name):
+                exe = make_pe(os.path.join(self.tmp, "bare " + name[:-4], name), words=ACME_WORDS)
+                record = runtimes.identify(exe)[0]
+                self.assertEqual((record["adapter"], record["family"], record["prefix"], record["status"]),
+                                 ("acme-cli", "acme", "ACME", "partial"), self.problems_text(record))
+                self.assertEqual(record["kind"], "Fork ACME (executable)")
+                self.assertIn("no profile", self.limits_text(record))
+                if first is None:
+                    first = record
+                else:
+                    self.assertEqual(record["limits"], first["limits"], "the same contents, the same result")
+
+    def test_a_larp_named_file_without_the_command_line(self):
+        exe = make_pe(os.path.join(self.tmp, "larp", "larp.exe"), words=(b"LARP_CACHE_DIR", b"LARP_DATA_DIR"))
+        record = runtimes.identify(exe)[0]
+        self.assertEqual((record["adapter"], record["status"]), ("larp-cli", "unsupported"))
+        self.assertIn("does not have the runtime command line", self.problems_text(record))
+
+    def test_a_known_profile_is_said_by_its_name(self):
+        exe = make_pe(os.path.join(self.tmp, "l", "whatever.exe"), words=CLI_WORDS + (b"LARP_CACHE_DIR",))
+        record = runtimes.identify(exe)[0]
+        self.assertEqual((record["adapter"], record["family"], record["kind"]), ("larp-cli", "larp", "LARP (executable)"))
+        self.assertNotIn("no profile", self.limits_text(record))
+
+    def test_no_settings_prefix_is_a_named_limit(self):
+        exe = make_pe(os.path.join(self.tmp, "anon", "runtime.exe"), words=CLI_WORDS)
+        record = runtimes.identify(exe)[0]
+        self.assertEqual((record["adapter"], record["family"], record["status"]), ("fork-cli", "fork", "partial"))
+        self.assertIn("No settings names", self.limits_text(record))
+
+    def test_the_settings_prefix(self):
+        exe = make_pe(os.path.join(self.tmp, "p", "a.exe"),
+                      words=(b"RUST_LOG", b"DIRACME_CACHE_DIR", b"ACME_DATA_DIR", b"ACME_LOG", b"OTHER_LOG"))
+        prefix, roles = runtimes.settings_prefix(exe)
+        self.assertEqual(prefix, "ACME", "a name glued to the word before it is still read")
+        self.assertEqual(sorted(roles), ["CACHE_DIR", "DATA_DIR", "LOG"])
+        exe = make_pe(os.path.join(self.tmp, "p", "b.exe"), words=(b"RUST_LOG", b"OTHER_LOG"))
+        self.assertEqual(runtimes.settings_prefix(exe)[0], None, "a log setting alone names no family")
+        self.assertEqual(runtimes.family_of_prefix("LEONIDA"), "leonida")
+        self.assertEqual(runtimes.family_of_prefix("ACME"), "acme")
+        self.assertEqual(runtimes.family_of_prefix(None), "fork")
+
+    def test_helpers_and_small_programs_are_not_looked_at(self):
+        folder = os.path.join(self.tmp, "helpers")
+        for name in ("unins000.exe", "vc_redist.x64.exe", "crashpad_handler.exe", "DXSETUP.exe"):
+            make_pe(os.path.join(folder, name), words=ACME_WORDS, size=BIG)
+        make_pe(os.path.join(folder, "tiny.exe"), words=ACME_WORDS)
+        make_pe(os.path.join(folder, runtimes.GAME_EXE), words=ACME_WORDS, size=BIG)
+        self.assertEqual(runtimes.package_exes(folder), [])
+        self.assertEqual(runtimes.identify(folder), [])
+        self.assertEqual(runtimes.identify(os.path.join(folder, "tiny.exe"))[0]["adapter"], "acme-cli",
+                         "an executable the user chooses is checked whatever its size")
+
+
+class ForkPackages(Case):
+    """A fork's package, started the way its own starter starts it (the starter is read, never run)."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = os.path.join(self.tmp, "ACME fork пакет 0.4")
+
+    def limits_text(self, record: dict) -> str:
+        return " ".join(str(limit) for limit in record.get("limits") or [])
+
+    def test_found_from_its_folder_and_from_its_executable(self):
+        exe = fork_package(self.root, game=self.game)
+        before = tree_state(self.root)
+        for path in (self.root, exe):
+            with self.subTest(path=os.path.relpath(path, self.tmp)):
+                records = runtimes.identify(path)
+                self.assertEqual(len(records), 1)
+                record = records[0]
+                self.assertEqual((record["adapter"], record["path"], record["exe"], record["family"], record["prefix"]),
+                                 ("fork-package", self.root, exe, "acme", "ACME"))
+                self.assertEqual(record["status"], "partial", self.problems_text(record))
+                self.assertEqual(record["kind"], "Fork ACME (package)")
+                self.assertEqual(len(record["limits"]), 1, record["limits"])
+                self.assertIn("no profile", self.limits_text(record), "the only reason it is partial")
+                self.assertEqual(record["identity"]["starters"],
+                                 ["series-s.cmd → bin\\launch.ps1", "series-x.cmd → bin\\launch.ps1"])
+                self.assertEqual(record["identity"]["exe_rel"], os.path.join("bin", "acme.exe"))
+                self.assertEqual(record["env"], fork_env(self.root), "commented lines are not settings")
+                self.assertEqual(record["env_clear"], ["ACME_*"])
+                self.assertEqual({c: v["how"] for c, v in record["consoles"].items()},
+                                 {"series-s": "explicit", "series-x": "default"})
+                mapped = " ".join(record["mapped"])
+                for words in ("frame_rate = 40", "--stream-budget 1500", "-quickStart", "ACME_MODE=fast",
+                              "started without -Long"):
+                    self.assertIn(words, mapped)
+                self.assertNotIn("-SeriesS,", mapped, "the console switch is the console choice, not a left-out one")
+                self.assertEqual(record["game_dir_starter"], self.game)
+                self.assertEqual(len(record["sha256"]), 64)
+        self.assertEqual(tree_state(self.root), before, "nothing is written into the package")
+
+    def test_the_launch_plan_is_what_the_starter_runs(self):
+        exe = fork_package(self.root, game=self.game)
+        before = tree_state(self.root)
+        runtimes.remember(self.ctx, runtimes.identify(self.root), "manual", activate=True)
+        with unittest.mock.patch.dict(os.environ, {"ACME_STALE": "1", "VICTORA_TEST_OTHER": "2"}):
+            for console in runtimes.CONSOLES:
+                with self.subTest(console=console):
+                    self.ctx.modules["config"] = fake_config(console=console)
+                    plan = runtimes.launch_plan(self.ctx)
+                    self.assertEqual(plan["argv"], fork_argv(exe, self.game, console))
+                    self.assertEqual(plan["cwd"], self.root, "Set-Location $here")
+                    self.assertIn("ACME_STALE", plan["env"])
+                    self.assertIsNone(plan["env"]["ACME_STALE"], "cleared, as the starter clears ACME_*")
+                    self.assertNotIn("VICTORA_TEST_OTHER", plan["env"])
+                    self.assertEqual({k: v for k, v in plan["env"].items() if v is not None}, fork_env(self.root))
+                    self.assertEqual(plan["adapter"], "fork-package")
+                    self.assertEqual(plan["starter"], ("series-s.cmd" if console == "series-s" else "series-x.cmd")
+                                     + " → bin\\launch.ps1")
+            with self.assertRaises(common.ApiError) as caught:
+                runtimes.launch_plan(self.ctx, prepare=True)
+            self.assertEqual(caught.exception.details.get("stage"), "runtime")
+        # options.ini is read at each start, as the starter reads it at each launch.
+        write(os.path.join(self.root, "options.ini"), "frame_rate = 60\n# nothing else\n")
+        self.ctx.modules["config"] = fake_config(console="series-s")
+        plan = runtimes.launch_plan(self.ctx)
+        self.assertEqual(plan["argv"], fork_argv(exe, self.game, "series-s", budget=None))
+        self.assertEqual(plan["env"]["ACME_FRAME_RATE"], "60")
+        self.assertEqual({k: v for k, v in before.items() if k != "options.ini"},
+                         {k: v for k, v in tree_state(self.root).items() if k != "options.ini"})
+
+    def test_the_runner_starts_it_as_the_starter_does(self):
+        exe = fork_package(self.root, game=self.game)
+        runtimes.remember(self.ctx, runtimes.identify(self.root), "manual", activate=True)
+        self.ctx.modules["runtimes"] = runtimes
+        hooks = runner.Hooks(core)
+        hooks.spawn = lambda *a, **k: self.fail("nothing may be spawned here")
+        hooks.open_process = lambda pid: None
+        supervisor = runner.Supervisor(hooks)
+        supervisor.attach(self.ctx)
+        answer = supervisor.play({})
+        self.assertTrue(answer["preview"])
+        self.assertEqual(answer["would_run"], fork_argv(exe, self.game, "series-s"))
+
+    def test_what_is_not_there_is_named(self):
+        fork_package(self.root, game=self.game, folders=False)
+        record = runtimes.identify(self.root)[0]
+        self.assertEqual(record["status"], "partial", self.problems_text(record))
+        limits = self.limits_text(record)
+        self.assertIn("creates cache\\ before the start", limits)
+        self.assertIn("creates data\\ before the start", limits)
+        self.assertIn("ACME_DLSS_PATH = bin\\dlss\\: that folder is not in the package", limits)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "cache")), "the launcher does not create it")
+
+    def test_a_starter_that_would_stop(self):
+        fork_package(self.root, game=self.game, options="frame_rate = 60\nturbo = on\n")
+        record = runtimes.identify(self.root)[0]
+        self.assertEqual(record["status"], "unsupported")
+        self.assertIn("turbo = on", self.problems_text(record))
+        self.assertIn("would stop", self.problems_text(record))
+
+    def test_a_32_bit_build(self):
+        fork_package(self.root, game=self.game, x64=False)
+        record = runtimes.identify(self.root)[0]
+        self.assertEqual((record["adapter"], record["status"]), ("fork-package", "unsupported"))
+        self.assertIn("not a 64-bit", self.problems_text(record))
+
+    def test_missing_dlls(self):
+        exe = fork_package(self.root, game=self.game, imports=("KERNEL32.dll", "acme_test_missing.dll"))
+        record = runtimes.identify(self.root)[0]
+        self.assertEqual(record["status"], "unsupported")
+        self.assertIn("acme_test_missing.dll", self.problems_text(record))
+        make_pe(os.path.join(os.path.dirname(exe), "acme_test_missing.dll"))
+        self.assertEqual(runtimes.inspect(record)["status"], "partial", "the DLL beside it is found")
+
+    def test_the_executable_gone(self):
+        exe = fork_package(self.root, game=self.game)
+        runtimes.remember(self.ctx, runtimes.identify(self.root), "manual", activate=True)
+        os.remove(exe)
+        answer = self.post("recheck", {})
+        record = answer["runtimes"][0]
+        self.assertEqual(record["status"], "unsupported")
+        self.assertIn("gone", " ".join(str(p["text"]) for p in record["problems"]))
+        with self.assertRaises(common.ApiError) as caught:
+            runtimes.launch_plan(self.ctx)
+        self.assertEqual(caught.exception.status, 409)
+
+    def test_its_game_folder_is_another_one(self):
+        theirs = "E:\\Other Games\\GTA copy"
+        exe = fork_package(self.root, game=theirs)
+        runtimes.remember(self.ctx, runtimes.identify(self.root), "manual", activate=True)
+        notes = runtimes.preflight_notes(self.ctx)
+        self.assertEqual(len(notes), 1)
+        self.assertIn(theirs, str(notes[0]["text"]))
+        self.assertIn("game-dir.txt", str(notes[0]["text"]))
+        self.assertEqual(self.get("preflight")["problems"], [], "it does not stop a start")
+        plan = runtimes.launch_plan(self.ctx)
+        self.assertEqual(plan["argv"], fork_argv(exe, self.game, "series-s"), "the launcher's game folder is passed")
+        self.assertTrue(any(theirs in note for note in plan["notes"]))
+        with open(os.path.join(self.root, "game-dir.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), theirs, "the file is left as it is")
+
+    def test_a_cmd_starter_with_set_lines(self):
+        root = os.path.join(self.tmp, "cmd fork")
+        exe = make_pe(os.path.join(root, "bin", "acme.exe"), words=ACME_WORDS, size=BIG)
+        os.makedirs(os.path.join(root, "cache"))
+        write(os.path.join(root, "Play ACME.cmd"),
+              "@echo off\n"
+              "rem set \"ACME_OFF=1\"\n"
+              ":: set \"ACME_OFF2=1\"\n"
+              "set \"ACME_CACHE_DIR=%~dp0cache\"\n"
+              "set \"ACME_LEVEL=3\"\n"
+              "set ACME_GAME_DIR=" + self.game + "\n"
+              "for /f %%i in (level.txt) do set \"ACME_FROM_FILE=%%i\"\n"
+              "cd /d \"%~dp0\"\n"
+              "\"%~dp0bin\\acme.exe\" run \"%ACME_GAME_DIR%\\game_scarlett_master.exe\" --console=series-x --execute -- -fast\n")
+        record = runtimes.identify(root)[0]
+        self.assertEqual((record["adapter"], record["family"]), ("fork-package", "acme"), self.problems_text(record))
+        self.assertEqual(record["env"]["ACME_CACHE_DIR"].rstrip("\\"), os.path.join(root, "cache"))
+        self.assertEqual(record["env"]["ACME_LEVEL"], "3")
+        self.assertNotIn("ACME_OFF", record["env"])
+        self.assertNotIn("ACME_OFF2", record["env"])
+        limits = self.limits_text(record)
+        self.assertIn("for /f", limits, "a line the reader does not follow is named")
+        self.assertIn("No starter of the package starts it as Xbox Series S", limits)
+        runtimes.remember(self.ctx, [record], "manual", activate=True)
+        self.ctx.modules["config"] = fake_config(console="series-x")
+        plan = runtimes.launch_plan(self.ctx)
+        self.assertEqual(plan["argv"], [exe, "run", os.path.join(self.game, runtimes.GAME_EXE), "--console=series-x",
+                                        "--execute", "--", "-fast"], "its own spelling of the switches is kept")
+
+    def test_scan_finds_packages(self):
+        base = os.path.join(self.tmp, "Сборки")
+        fork_package(os.path.join(base, "ACME 0.4"), game=self.game)
+        fork_package(os.path.join(base, "x", "y", "deep pkg"), game=self.game)
+        make_pe(os.path.join(base, "tools", "unins000.exe"), words=ACME_WORDS, size=BIG)
+        make_pe(os.path.join(base, "small", "acme.exe"), words=ACME_WORDS)
+        result = runtimes.scan([base], drives=False, seconds=30)
+        found = sorted((r["adapter"], os.path.relpath(r["path"], base)) for r in result["found"])
+        self.assertEqual(found, [("fork-package", "ACME 0.4"), ("fork-package", os.path.join("x", "y", "deep pkg"))])
+        self.assertEqual(result["stopped"], "")
+
+    def test_drive_scan_hints(self):
+        fork_package(self.root, game=self.game)
+        self.assertTrue(starters.mentions_execute(self.root), "its starter calls a script that runs --execute")
+        other = os.path.join(self.tmp, "tools")
+        write(os.path.join(other, "go.cmd"), "@echo off\nnotepad.exe readme.txt\n")
+        self.assertFalse(starters.mentions_execute(other))
+        for name in ("LARP v1.2.1", "Fork of something", "VIctory"):
+            self.assertTrue(runtimes._wanted(name), name)
+        self.assertFalse(runtimes._wanted("Photos"))
+
+    def test_records_of_older_checks_are_identified_again(self):
+        exe = fork_package(self.root, game=self.game)
+        vic = victory_package(os.path.join(self.tmp, "VIctory old"))
+        old_id = runtimes.runtime_id("victory-cli", exe)
+        vic_id = runtimes.runtime_id("victory-cli", vic)
+        stored = {"format": 1, "active": old_id, "runtimes": {
+            old_id: {"id": old_id, "adapter": "victory-cli", "path": exe, "status": "partial", "label": "VIctory",
+                     "language": "en/2", "problems": [], "limits": ["an old text"], "source": "manual", "added": 1.0},
+            vic_id: {"id": vic_id, "adapter": "victory-cli", "path": vic, "status": "partial", "label": "VIctory",
+                     "language": "en/2", "problems": [], "limits": [], "source": "scan", "added": 2.0}}}
+        os.makedirs(self.ctx.settings_dir, exist_ok=True)
+        with open(os.path.join(self.ctx.settings_dir, "runtimes.json"), "w", encoding="utf-8") as f:
+            json.dump(stored, f)
+        listing = self.get("list")
+        by_adapter = {r["adapter"]: r for r in listing["runtimes"]}
+        self.assertEqual(sorted(by_adapter), ["fork-package", "victory-cli"])
+        fork = by_adapter["fork-package"]
+        self.assertEqual((fork["path"], fork["exe"]), (self.root, exe))
+        self.assertTrue(fork["active"], "the active runtime stays the active one under its new id")
+        self.assertEqual(listing["active"], runtimes.runtime_id("fork-package", self.root))
+        self.assertEqual(fork["source"], "manual")
+        self.assertEqual(by_adapter["victory-cli"]["id"], vic_id, "a VIctory release keeps its kind and id")
+        data = runtimes.load(self.ctx)
+        self.assertEqual({r["checks"] for r in data["runtimes"].values()}, {runtimes.CHECKS})
+
+
+class StarterReading(unittest.TestCase):
+    """The static reader of starters (backend/starters.py): Windows command lines and PowerShell, never run."""
+
+    def test_command_lines(self):
+        split = starters.split_command_line
+        self.assertEqual(split('run "C:\\a b\\x.exe" --execute'), ["run", "C:\\a b\\x.exe", "--execute"])
+        self.assertEqual(split('a "b\\"c" d'), ["a", 'b"c', "d"])
+        self.assertEqual(split('"C:\\dir\\\\" x'), ["C:\\dir\\", "x"])
+        self.assertEqual(split("  one   two  "), ["one", "two"])
+
+    def test_a_script_is_read_not_run(self):
+        tmp = tempfile.mkdtemp(prefix="victora starters ")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        exe = make_pe(os.path.join(tmp, "bin", "acme.exe"), words=ACME_WORDS, size=BIG)
+        marker = os.path.join(tmp, "ran.txt")
+        write(os.path.join(tmp, "go.cmd"), '@echo off\npowershell -NoProfile -File "%~dp0bin\\go.ps1"\n')
+        write(os.path.join(tmp, "bin", "go.ps1"),
+              "$root = Split-Path -Parent $PSScriptRoot\n"
+              "Set-Content -Path (Join-Path $root 'ran.txt') -Value 'ran'\n"
+              "$env:ACME_CACHE_DIR = Join-Path $env:LOCALAPPDATA 'acme'\n"
+              "$env:ACME_DATA_DIR = (Get-Random).ToString()\n"
+              "& (Join-Path $PSScriptRoot 'acme.exe') run 'D:\\G\\game_scarlett_master.exe' --execute\n")
+        result = starters.read_starter(tmp, os.path.join(tmp, "go.cmd"), exe, "ACME")
+        self.assertTrue(result["runs"])
+        self.assertEqual(result["chain"], ["go.cmd", "bin\\go.ps1"])
+        self.assertEqual(result["args"], ["run", "D:\\G\\game_scarlett_master.exe", "--execute"])
+        self.assertEqual(result["env"]["ACME_CACHE_DIR"], os.path.join(os.environ["LOCALAPPDATA"], "acme"))
+        self.assertTrue(starters.is_unknown(result["env"]["ACME_DATA_DIR"]), "a value it cannot know is not guessed")
+        self.assertFalse(os.path.exists(marker), "nothing was run")
+
+
 def _real_entries() -> list[tuple[str, str, str]]:
     out = []
     for item in os.environ.get("VICTORA_TEST_RUNTIMES", "").split(";"):
@@ -658,6 +1064,38 @@ class RealBuilds(unittest.TestCase):
                 self.assertTrue(record["label"])
                 if record["status"] != "unsupported":
                     self.assertTrue(record.get("sha256"), "a build that can start is identified by its hash")
+                if record["status"] == "partial":
+                    self.assertTrue(record["limits"], "partial only with each reason named")
+                if record["status"] == "supported":
+                    self.assertEqual(record["limits"], [])
+                if record["adapter"] == "fork-package" and record["status"] != "unsupported":
+                    self.check_package(record)
+
+    def check_package(self, record: dict):
+        """A real package: its starter is mapped for each console, and the launch plan is the one its starter runs
+        (the executable, --execute, the package's folder), with the game folder its game-dir.txt names when that
+        folder is on this PC. Nothing is started."""
+        self.assertTrue(os.path.isfile(record["exe"]))
+        self.assertTrue(record["consoles"], "a starter of the package is followed")
+        build_sha = (record.get("identity") or {}).get("build_sha256")
+        if build_sha:
+            self.assertEqual(build_sha, record["sha256"], "the executable is the one BUILD.txt describes")
+        game = record.get("game_dir_starter")
+        if not game or not os.path.isfile(os.path.join(game, runtimes.GAME_EXE)):
+            return
+        tmp = tempfile.mkdtemp(prefix="victora real ")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        ctx = common.Context(repo=tmp, settings_dir=os.path.join(tmp, "settings"), can_run=False, core=core)
+        ctx.update_settings(game_dir=game)
+        runtimes.remember(ctx, [record], "manual", activate=True)
+        for console in record["consoles"]:
+            ctx.modules["config"] = fake_config(console=console)
+            plan = runtimes.launch_plan(ctx)
+            self.assertEqual(plan["argv"][0], record["exe"])
+            self.assertEqual(plan["argv"][1:3], ["run", os.path.join(game, runtimes.GAME_EXE)])
+            self.assertIn("--execute", plan["argv"])
+            self.assertEqual(plan["cwd"], record["path"])
+            self.assertEqual(runtimes.preflight_notes(ctx), [], "its game-dir.txt names the folder used")
 
     def test_the_launchers_own_checkout(self):
         if not os.path.isfile(os.path.join(REPO, "scripts", "play-d3d12.ps1")):

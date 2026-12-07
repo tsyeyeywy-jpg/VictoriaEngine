@@ -746,6 +746,8 @@ class Supervisor:
             command, cwd, env = plan["argv"], plan["cwd"], plan["env"]
             if plan.get("dropped"):
                 ctx.log(tr('This runtime\'s launch script does not take {0}: left out.', " ".join(plan["dropped"])))
+            for note in plan.get("notes") or ():
+                ctx.log(str(note))
         else:
             command, cwd, env = config.play_command(ctx, prepare_only=prepare), ctx.repo, {}
         problems = install_problems(ctx, "-SkipMemoryCheck" in command)

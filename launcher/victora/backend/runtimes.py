@@ -12,20 +12,33 @@ it, identifies its build, checks it and builds its launch command:
                      <series-s|series-x> --execute", with the VICTORY_* settings of the Play-VIctory.cmd beside it.
     leonida-cli      a Leonida executable on its own, without its launch script: the same command line, LEONIDA_*
                      settings for the cache and saves only.
+    fork-package     any package of a VIctory-family runtime (LARP, or a fork the launcher has never seen): its
+                     executable at the top, in bin\\ or in target\\<build>\\, started the way the package's own
+                     starter (.cmd/.bat, and the PowerShell script it calls) starts it. The starter is read, never run
+                     (backend/starters.py): its arguments keep their names and order, its settings are passed as it
+                     sets them, the package's cache\\ and data\\ stay the runtime's.
+    <family>-cli     any other VIctory-family executable on its own (larp-cli, acme-cli; fork-cli when it names no
+                     settings): the command line its help text shows.
 
-A file's name decides nothing: an executable is accepted only when it is a 64-bit Windows program that carries the
-command line of the VIctory family ("run", "--execute", the console names) and the settings of its family, and when
-every DLL it imports can be found. Nothing found is ever run while it is identified: the files are only read.
+A file's name decides nothing. The family is read from the executable's bytes: the prefix of its settings
+(<PREFIX>_CACHE_DIR, <PREFIX>_DATA_DIR, <PREFIX>_LOG ...). Known families (PROFILES: leonida, victory, larp) win over
+the generic fork profile. An executable is accepted only when it is a 64-bit Windows program that carries the command
+line of the VIctory family ("run", "--execute", the console names) and when every DLL it imports can be found; a
+settings prefix it does not show is a named limit, not a refusal. Nothing found is ever run while it is identified:
+the files are only read.
 
-Each runtime gets a status: "supported" (the launcher's settings all reach it), "partial" (it starts the game, but
-some of the launcher's features do not apply: they are listed) or "unsupported" (it cannot start the game: the
+Each runtime gets a status: "supported" (a known family, and everything the launcher passes reaches it: for a package,
+its launch command is the one its own starter builds, with nothing left unread), "partial" (it starts the game, but
+some things do not apply or were not verified: each is listed) or "unsupported" (it cannot start the game: the
 reasons and what to do are listed). Runtimes are remembered (runtimes.json in the launcher's settings folder) with
-their identity (size, time, SHA-256, version), one of them active; the user switches between them at any time.
+their identity (size, time, SHA-256, version, branch, commit), one of them active; the user switches between them at
+any time.
 
 Where runtimes are looked for: a folder or file the user picks; a scan the user starts (folders the user names, or
-the drives: their roots and, a few levels down, folders whose names say gta, leonida, victory, victora, recomp or
-runtime); the "runtime" folder beside the launcher (a package may bring one); and the checkout the launcher itself
-sits in. Nothing is looked for without the user asking, except those last two places, which are the launcher's own.
+the drives: their roots and, a few levels down, folders whose names say gta, leonida, victory, victora, recomp,
+runtime, larp or fork, or whose starter runs a program with --execute); the "runtime" folder beside the launcher (a
+package may bring one); and the checkout the launcher itself sits in. Nothing is looked for without the user asking,
+except those last two places, which are the launcher's own.
 """
 from __future__ import annotations
 
@@ -33,6 +46,7 @@ import ctypes
 import hashlib
 import importlib.util
 import mmap
+import ntpath
 import os
 import re
 import shutil
@@ -64,9 +78,29 @@ common = _common()
 ApiError = common.ApiError
 Msg, tr, pl = common.Msg, common.tr, common.pl
 
+
+def _starters():
+    """backend/starters.py (the static reader of a package's starters), loaded by path like common.py."""
+    module = sys.modules.get("victora_starters")
+    if module is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "starters.py")
+        spec = importlib.util.spec_from_file_location("victora_starters", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["victora_starters"] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop("victora_starters", None)
+            raise
+    return module
+
+
+starters = _starters()
+
 FILE = "runtimes"                 # <settings folder>\runtimes.json
 FORMAT = 1
-CHECKS = 2                        # the version of the checks and their texts: a runtime checked by older ones is checked again
+CHECKS = 3                        # the version of the checks and their texts: a runtime checked by older ones is checked
+                                  # again (and identified again: 3 knows any fork's family and package layout)
 STATUSES = ("supported", "partial", "unsupported")
 STATUS_NAMES = {"supported": Msg('Supported'), "partial": Msg('Partially supported'),
                 "unsupported": Msg('Unsupported')}
@@ -76,16 +110,35 @@ CONSOLES = ("series-s", "series-x")
 # What a VIctory-family executable carries when it has the command line the launcher passes (read in the files, never
 # by running them): the "run" subcommand's help, the --execute switch and the console names.
 CLI_MARKERS = (b"pass --execute to start the title", b"--execute", b"series-s", b"series-x")
-FAMILY_MARKERS = {"victory": b"VICTORY_", "leonida": b"LEONIDA_"}
-RUNTIME_WORDS = ("gta", "leonida", "victory", "victora", "recomp", "runtime", "vice")
+# The settings a runtime reads are named <PREFIX>_<ROLE>; the prefix names its family. The roles the launcher knows:
+SETTING_ROLES = ("CACHE_DIR", "DATA_DIR", "LOG", "DLSS_PATH", "FSR_PATH", "FRAME_RATE", "GAME_DIR")
+STRONG_ROLES = {"CACHE_DIR", "DATA_DIR"}      # a prefix counts only with one of these (RUST_LOG is not a family)
+PREFIX_STOP = {"RUST", "CARGO", "XDG", "DXVK", "VKD3D", "MESA", "WINE", "PROTON", "SDL", "VK", "NV", "AMD", "D3D12",
+               "DXGI", "PIPELINE", "SHADER"}
+_ROLE_RX = re.compile(rb"([A-Z][A-Z0-9]{1,31})_(" + b"|".join(r.encode() for r in SETTING_ROLES) + rb")(?![A-Za-z0-9_])")
+# The families the launcher knows. A runtime whose prefix is none of these is a fork of the generic profile.
+PROFILES = {
+    "leonida": {"prefix": "LEONIDA", "title": "Leonida"},
+    "victory": {"prefix": "VICTORY", "title": "VIctory"},
+    "larp": {"prefix": "LARP", "title": "LARP"},
+}
+FAMILY_MARKERS = {key: (profile["prefix"] + "_").encode() for key, profile in PROFILES.items()}
+RUNTIME_WORDS = ("gta", "leonida", "victory", "victora", "recomp", "runtime", "vice", "larp", "fork")
 SKIP_DIRS = {"windows", "$recycle.bin", "system volume information", "programdata", "node_modules", ".git",
              "__pycache__", "deps", "incremental", "build", ".fingerprint", "appdata", "recovery", "perflogs",
              "windowsapps", "msocache", "config.msi"}
+SKIP_EXES = ("unins", "vc_redist", "crashpad", "dxsetup")
 MAX_EXE_MB = 400                  # a runtime is tens of MB; a larger file is not read for markers
+MIN_EXE_BYTES = 1024 * 1024       # a smaller program is a helper, not a runtime (when looked for, not when chosen)
+# Where a package keeps its runtime executable, below the package's own folder: at most PACKAGE_EXE_DEPTH folders down.
+PACKAGE_EXE_DIRS = ("", "bin", os.path.join("target", "release"), os.path.join("target", "diag"),
+                    os.path.join("target", "play"))
+PACKAGE_EXE_DEPTH = 2
 SCAN_SECONDS = 45.0
 SCAN_DIRS = 60000
-SCAN_DEPTH_DRIVE = 3
+SCAN_DEPTH_DRIVE = 3              # how deep packages are looked for (not how deep an executable sits in its package)
 SCAN_DEPTH_FOLDER = 5
+GAME_TOKEN = starters.GAME_TOKEN  # the launcher's game folder, in a starter read before it is known
 
 _lock = threading.RLock()
 
@@ -172,6 +225,101 @@ def find_markers(path: str, markers) -> dict:
                 found[marker] = mm.find(marker) >= 0
     except (OSError, ValueError):
         pass
+    return found
+
+
+_content_cache: dict = {}
+
+
+def _content_key(path: str):
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (os.path.normcase(os.path.abspath(path)), stat.st_size, stat.st_mtime_ns)
+
+
+def settings_prefix(path: str) -> tuple[str | None, list[str]]:
+    """The prefix of the settings the executable reads ("LARP" for LARP_CACHE_DIR, LARP_DATA_DIR ...) and the roles
+    found with it, read from its bytes (memory-mapped, read only, at most MAX_EXE_MB); (None, []) when it names none.
+
+    A binary keeps its strings run together, so a name may be glued to the text before it ("...DIRLEONIDA_GAME_DIR"):
+    every tail of a captured prefix gets the roles, and of the prefixes with the most roles (one of them the cache or
+    the data folder) the longest wins, then the one written most often, then a known family."""
+    key = _content_key(path)
+    cached = _content_cache.get(("prefix",) + key) if key else None
+    if cached is not None:
+        return cached
+    if len(_content_cache) > 512:
+        _content_cache.clear()
+    roles_of: dict = {}
+    result: tuple = (None, [])
+    try:
+        size = os.path.getsize(path)
+        if 0 < size <= MAX_EXE_MB * 1024 * 1024:
+            with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+                for match in _ROLE_RX.finditer(mm):
+                    captured = match.group(1).decode("ascii")
+                    role = match.group(2).decode("ascii")
+                    for start in range(len(captured) - 1):
+                        tail = captured[start:]
+                        if tail[0].isalpha():
+                            roles_of.setdefault(tail, set()).add(role)
+                eligible = {p: r for p, r in roles_of.items() if p not in PREFIX_STOP and r & STRONG_ROLES}
+                if eligible:
+                    best = max(len(r) for r in eligible.values())
+                    top = [p for p, r in eligible.items() if len(r) == best]
+                    top = [p for p in top if not any(q != p and q.endswith(p) for q in top)]
+
+                    def written(prefix: str) -> int:
+                        rx = re.compile(rb"(?<![A-Z0-9])" + prefix.encode("ascii") + rb"_[A-Z]")
+                        count = 0
+                        for _ in rx.finditer(mm):
+                            count += 1
+                            if count >= 100000:
+                                break
+                        return count
+
+                    known = {p["prefix"] for p in PROFILES.values()}
+                    if len(top) > 1:
+                        top.sort(key=lambda p: (-written(p), p not in known, p))
+                    prefix = top[0]
+                    result = (prefix, [r for r in SETTING_ROLES if r in eligible[prefix]])
+    except (OSError, ValueError):
+        result = (None, [])
+    if key:
+        _content_cache[("prefix",) + key] = result
+    return result
+
+
+def family_of_prefix(prefix: str | None) -> str:
+    """The family a settings prefix names: a known profile's key, the prefix in lower case for a fork, "fork" when the
+    executable names no settings."""
+    if not prefix:
+        return "fork"
+    for key, profile in PROFILES.items():
+        if profile["prefix"] == prefix:
+            return key
+    return prefix.lower()
+
+
+def family_title(family: str | None, prefix: str | None = None) -> str:
+    """How a family is named: "LARP", "VIctory", or "Fork ACME" for one the launcher has no profile of."""
+    if family in PROFILES:
+        return PROFILES[family]["title"]
+    if prefix or (family and family != "fork"):
+        return tr('Fork {0}', prefix or str(family).upper())
+    return tr('Unknown fork')
+
+
+def has_cli_help(path: str) -> bool:
+    """The cheap first test of a runtime: the "run" subcommand's help of the VIctory family is in the file."""
+    key = _content_key(path)
+    if key and ("help",) + key in _content_cache:
+        return _content_cache[("help",) + key]
+    found = find_markers(path, CLI_MARKERS[:1])[CLI_MARKERS[0]]
+    if key:
+        _content_cache[("help",) + key] = found
     return found
 
 
@@ -379,38 +527,46 @@ def _exe_identity(exe: str, previous: dict | None = None) -> dict:
 
 
 def check_cli_exe(exe: str, family: str | None = None) -> dict:
-    """What an executable is, by its contents: {pe, markers, family, problems}. `family` ("victory"/"leonida")
-    is the one expected; None takes the one its settings show."""
-    problems = []
+    """What an executable is, by its contents: {pe, cli, prefix, roles, family, known, problems, limits,
+    missing_dlls}. What it needs to start the game: a 64-bit x64 program, the VIctory family's command line and every
+    DLL it imports (each one missing is a problem). Its family comes from the prefix of its settings; `family`, when
+    given, is the one a launch script expects (a build of another family is a limit: those settings do not reach it).
+    A prefix that cannot be found is a limit too, never a refusal."""
+    problems, limits = [], []
+    name = os.path.basename(exe)
     pe = pe_info(exe)
     if not pe["ok"]:
-        problems.append(_problem(tr('{0} is not a Windows program: {1}.', os.path.basename(exe), pe["why"]),
+        problems.append(_problem(tr('{0} is not a Windows program: {1}.', name, pe["why"]),
                                  Msg('Choose the runtime executable itself, not a shortcut or an archive.'), exe))
-        return {"pe": pe, "family": None, "problems": problems, "cli": False}
+        return {"pe": pe, "family": family, "prefix": None, "roles": [], "known": False, "problems": problems,
+                "limits": limits, "cli": False, "missing_dlls": []}
     if not pe["x64"]:
-        problems.append(_problem(tr('{0} is not a 64-bit x64 program.', os.path.basename(exe)),
+        problems.append(_problem(tr('{0} is not a 64-bit x64 program.', name),
                                  Msg('The game needs a 64-bit runtime build.'), exe))
-    marks = find_markers(exe, CLI_MARKERS + tuple(FAMILY_MARKERS.values()))
+    marks = find_markers(exe, CLI_MARKERS)
     cli = all(marks[m] for m in CLI_MARKERS)
     if not cli:
         problems.append(_problem(
             tr('{0} does not have the runtime command line the launcher uses ("run <game> --console ... --execute").',
-               os.path.basename(exe)),
-            Msg('This file is not a VIctory or Leonida runtime, or a build too different from the ones the launcher knows. A file name alone says nothing.'),
+               name),
+            Msg('This file is not a VIctory-family runtime (Leonida, VIctory, LARP or a fork of them), or a build too different from the ones the launcher knows. A file name alone says nothing.'),
             exe))
-    counts = {name: marks[marker] for name, marker in FAMILY_MARKERS.items()}
-    if family is None:
-        family = "leonida" if counts["leonida"] else ("victory" if counts["victory"] else None)
-    if cli and family and not counts.get(family):
-        problems.append(_problem(tr('{0} has no {1}_* settings: it is not a {2} build.', os.path.basename(exe),
-                                    family.upper(), family.capitalize()), "", exe))
+    prefix, roles = settings_prefix(exe)
+    found = family_of_prefix(prefix)
+    if family and family != "fork" and family in PROFILES and prefix and found != family:
+        limits.append(tr('{0} reads its settings as {1}_*, not {2}_*: the {2}_* settings of its launch script do not reach it.',
+                         name, prefix, PROFILES[family]["prefix"]))
+    if prefix is None and cli:
+        limits.append(tr('No settings names (such as <PREFIX>_CACHE_DIR or <PREFIX>_DATA_DIR) were found in {0}: where it keeps its cache and saves is its own choice.', name))
+    family = found if (prefix or not family) else family
     missing = missing_dlls(exe, pe["imports"])
     if missing:
         vc = [m for m in missing if m.lower().startswith(("vcruntime", "msvcp", "concrt", "vccorlib"))]
         fix = (Msg('Install the Microsoft Visual C++ Redistributable (x64) from Microsoft, or put the DLLs the runtime package brings next to its executable.')
                if vc else Msg('Put the DLLs of the runtime package next to its executable.'))
         problems.append(_problem(tr('DLLs the runtime needs are missing: {0}.', ", ".join(missing)), fix, exe))
-    return {"pe": pe, "family": family, "problems": problems, "cli": cli, "missing_dlls": missing}
+    return {"pe": pe, "family": family, "prefix": prefix, "roles": roles, "known": found in PROFILES,
+            "problems": problems, "limits": limits, "cli": cli, "missing_dlls": missing}
 
 
 class Adapter:
@@ -422,6 +578,10 @@ class Adapter:
 
     def detect(self, path: str) -> list[dict]:
         return []
+
+    def kind(self, record: dict):
+        """How this runtime's kind is said (the family of a fork is the record's own)."""
+        return self.name
 
     def inspect(self, record: dict) -> dict:
         raise NotImplementedError
@@ -469,6 +629,7 @@ class LeonidaScript(Adapter):
             entry = _exe_identity(exe, previous.get(build))
             entry["ok"] = not check["problems"]
             entry["problems"] = check["problems"]
+            entry["limits"] = check["limits"]
             try:
                 with open(os.path.join(os.path.dirname(exe), "built-with.txt"), encoding="utf-8", errors="replace") as f:
                     entry["built_with"] = f.read(400).strip() or None
@@ -498,6 +659,8 @@ class LeonidaScript(Adapter):
                                            "nvngx_dlss.dll")):
             limits.append(Msg('No DLSS files in this runtime: DLSS is off until they are added (Tools page).'))
         main = good[0] if good else (next(iter(builds)) if builds else None)
+        if main and good:
+            limits.extend(builds[main].get("limits") or [])
         identity["main_build"] = main
         record.update(identity=identity, problems=problems, limits=limits, params=sorted(params or {}),
                       version=identity["cargo_version"], build=main,
@@ -555,13 +718,23 @@ class LeonidaScript(Adapter):
 
 
 class CliRuntime(Adapter):
-    """One VIctory-family executable, started with its own command line."""
+    """One VIctory-family executable, started with its own command line (no package starter of it to follow)."""
 
     def __init__(self, family: str):
         self.family = family
         self.id = family + "-cli"
-        self.name = Msg('VIctory (executable)') if family == "victory" else Msg('Leonida (executable only)')
+        if family == "victory":
+            self.name = Msg('VIctory (executable)')
+        elif family == "leonida":
+            self.name = Msg('Leonida (executable only)')
+        else:
+            self.name = tr('{0} (executable)', family_title(family))
         self.features = ()
+
+    def kind(self, record: dict):
+        if self.family in ("victory", "leonida"):
+            return self.name
+        return tr('{0} (executable)', family_title(self.family, record.get("prefix")))
 
     def detect(self, path):
         if os.path.isfile(path) and path.lower().endswith(".exe"):
@@ -570,15 +743,20 @@ class CliRuntime(Adapter):
 
     def inspect(self, record):
         exe = record["path"]
-        problems, limits = [], []
+        problems, limits, notes = [], [], []
+        record["family"] = self.family
         if not os.path.isfile(exe):
             problems.append(_problem(Msg('The runtime executable is gone.'), Msg('Add the runtime again from where it is now.'), exe))
-            record.update(problems=problems, limits=limits, identity={"exe": exe, "exists": False})
+            record.update(problems=problems, limits=limits, notes=notes, identity={"exe": exe, "exists": False})
             return record
         check = check_cli_exe(exe, self.family)
         problems.extend(check["problems"])
+        limits.extend(check["limits"])
+        record.update(prefix=check["prefix"], roles=check["roles"])
         identity = _exe_identity(exe, record.get("identity"))
-        settings, cmd = cmd_settings(os.path.dirname(exe), os.path.basename(exe), self.family)
+        identity.update(package_identity(os.path.dirname(exe), exe, identity.get("sha256"), notes))
+        settings, cmd = cmd_settings(os.path.dirname(exe), os.path.basename(exe),
+                                     check["prefix"].lower() if check["prefix"] else self.family)
         identity["settings_file"] = cmd
         identity["settings"] = sorted(settings)
         record["env"] = settings
@@ -589,9 +767,17 @@ class CliRuntime(Adapter):
                                  tr('{0} values', len(settings))))
             else:
                 limits.append(Msg('No Play-VIctory.cmd beside it: the runtime runs with its built-in defaults.'))
-        else:
+        elif self.family == "leonida":
             limits.append(Msg('Without its launch script (scripts\\play-d3d12.ps1) the runtime runs with its built-in defaults: use the whole Leonida package for the full set of settings.'))
-        record.update(identity=identity, problems=problems, limits=limits, version=identity.get("file_version"),
+        else:
+            if cmd:
+                limits.append(tr('Its settings come from {0} beside it ({1}).', cmd, tr('{0} values', len(settings))))
+            limits.append(Msg('No starter of a package runs this executable: it is started with the command line its help text shows (run <game> --console <console> --execute) and its built-in defaults. Add its whole package to start it the way the package does.'))
+            if self.family not in PROFILES:
+                limits.append(tr('{0} is a fork the launcher has no profile of: it was not checked against a known build.',
+                                 family_title(self.family, check["prefix"])))
+        record.update(identity=identity, problems=problems, limits=limits, notes=notes,
+                      version=identity.get("version") or identity.get("file_version"),
                       build=os.path.basename(exe), sha256=identity.get("sha256"))
         return record
 
@@ -608,9 +794,15 @@ class CliRuntime(Adapter):
             env.setdefault("VICTORY_CACHE_DIR", os.path.join(data, "victory-cache"))
             if not any(key in env for key in ("VICTORY_LOG",)) and not os.environ.get("RUST_LOG"):
                 env["VICTORY_LOG"] = "warn"
-        else:
+        elif self.family == "leonida":
             env.setdefault("LEONIDA_CACHE_DIR", os.path.join(data, "cache-2"))
             env.setdefault("LEONIDA_DATA_DIR", os.path.join(data, "data"))
+        else:
+            prefix, roles = record.get("prefix"), record.get("roles") or []
+            if prefix and "CACHE_DIR" in roles:
+                env.setdefault(prefix + "_CACHE_DIR", os.path.join(data, self.family + "-cache"))
+            if prefix and "DATA_DIR" in roles:
+                env.setdefault(prefix + "_DATA_DIR", os.path.join(data, self.family + "-data"))
         return {"argv": argv, "cwd": os.path.dirname(record["path"]), "env": env, "dropped": []}
 
 
@@ -645,6 +837,7 @@ class VictoryScript(Adapter):
                 check = check_cli_exe(exe, "victory")
                 entry = _exe_identity(exe, previous.get(build))
                 entry["ok"], entry["problems"] = not check["problems"], check["problems"]
+                entry["limits"] = check["limits"]
                 builds[build] = entry
         good = [b for b, e in builds.items() if e["ok"]]
         if not builds:
@@ -659,6 +852,8 @@ class VictoryScript(Adapter):
                                      Msg('Install PowerShell 7 from Microsoft, or add the VIctory executable itself instead of its checkout.')))
         limits.append(Msg('The Graphics page\'s settings, shader preparation ahead and the live frame numbers do not apply to this runtime: its script picks its own settings.'))
         main = "diag" if "diag" in good else (good[0] if good else None)
+        if main:
+            limits.extend(builds[main].get("limits") or [])
         identity = {"script": script, "builds": builds, "main_build": main, "commit": git_commit(root),
                     "cargo_version": cargo_version(os.path.join(root, "Cargo.toml"))}
         record.update(identity=identity, problems=problems, limits=limits, params=sorted(params),
@@ -682,7 +877,489 @@ class VictoryScript(Adapter):
         return {"argv": argv, "cwd": record["path"], "env": {}, "dropped": []}
 
 
-ADAPTERS = {a.id: a for a in (LeonidaScript(), VictoryScript(), CliRuntime("victory"), CliRuntime("leonida"))}
+# ---------------------------------------------------------------- packages of any fork
+
+def package_identity(root: str, exe: str, sha256: str | None, notes: list | None = None) -> dict:
+    """What a package says of its build: {version, branch, commit, build_name, build_sha256} from BUILD.txt, VERSION or
+    version.txt at its top (and beside the executable), the executable's file version and the package's git checkout.
+    A SHA-256 the package names for the executable that is not its own is said in `notes`."""
+    out: dict = {}
+    places = [root] + ([os.path.dirname(exe)] if os.path.dirname(exe) != root else [])
+    exe_name = os.path.basename(exe).lower()
+    for place in places:
+        for name in ("BUILD.txt", "VERSION", "VERSION.txt", "version.txt"):
+            text = starters.read_text(os.path.join(place, name), 16 * 1024)
+            if not text:
+                continue
+            lines = [line.strip() for line in text.splitlines() if line.strip()]
+            if not lines:
+                continue
+            if name.upper() == "BUILD.TXT":
+                out.setdefault("build_name", lines[0][:120])
+                for line in lines:
+                    key, sep, value = line.partition(":")
+                    if not sep:
+                        continue
+                    low, value = key.strip().lower(), value.strip()
+                    if low == "branch":
+                        out.setdefault("branch", value[:80])
+                    elif low in ("commit", "revision", "rev"):
+                        out.setdefault("commit_full", value[:64])
+                        out.setdefault("commit", value[:7])
+                    elif low in ("version",):
+                        out.setdefault("version", value[:40])
+                    elif "sha-256" in low or "sha256" in low:
+                        named = low.replace("sha-256", "").replace("sha256", "").strip()
+                        if not named or named == exe_name:
+                            out.setdefault("build_sha256", value.lower()[:64])
+            match = re.search(r"\bv?(\d+\.\d+(?:\.\d+){0,2}(?:[-+][0-9A-Za-z.]+)?)\b", lines[0])
+            if match and "version" not in out:
+                out["version"] = match.group(1)
+            if name.upper() != "BUILD.TXT":
+                out.setdefault("version_file", name)
+    out.setdefault("file_version", file_version(exe))
+    if "version" not in out and out.get("file_version"):
+        out["version"] = out["file_version"]
+    if "commit" not in out:
+        commit = git_commit(root)
+        if commit:
+            out["commit"] = commit
+    named = out.get("build_sha256")
+    if named and sha256 and re.fullmatch(r"[0-9a-f]{64}", named) and named != sha256.lower() and notes is not None:
+        notes.append(tr('BUILD.txt names another SHA-256 for {0} ({1}…): the executable is not the one that file describes.',
+                        os.path.basename(exe), named[:12]))
+    return out
+
+
+def package_exes(root: str) -> list[str]:
+    """The executables a package may keep its runtime in: at its top, in bin\\, in target\\<release|diag|play>\\
+    (PACKAGE_EXE_DEPTH folders down at most)."""
+    out = []
+    for sub in PACKAGE_EXE_DIRS:
+        if sub.count(os.sep) + (1 if sub else 0) > PACKAGE_EXE_DEPTH:
+            continue
+        out += _candidate_exes(os.path.join(root, sub) if sub else root)
+    return out
+
+
+def package_roots(exe: str) -> list[str]:
+    """The folders that may be the package of an executable, the outer first: the one above bin\\ or
+    target\\<build>\\, then its own."""
+    folder = os.path.dirname(os.path.abspath(exe))
+    parent = os.path.dirname(folder)
+    roots = []
+    if os.path.basename(folder).lower() == "bin":
+        roots.append(parent)
+    if os.path.basename(folder).lower() in ("release", "diag", "play") and os.path.basename(parent).lower() == "target":
+        roots.append(os.path.dirname(parent))
+    roots.append(folder)
+    return roots
+
+
+def starters_running(root: str, exe: str, prefix: str | None) -> list[dict]:
+    """The starters at the top of `root` that start `exe` with --execute, each read (never run)."""
+    out = []
+    for path in starters.starters_of(root):
+        try:
+            result = starters.read_starter(root, path, exe, prefix)
+        except Exception:   # noqa: BLE001 (a starter this reader trips on is not followed; the runtime is still found)
+            traceback.print_exc()
+            continue
+        if result["runs"]:
+            out.append(result)
+    return out
+
+
+def _starter_name(result: dict) -> str:
+    return " → ".join(result.get("chain") or [result.get("file") or "?"])
+
+
+# Console switches a runtime may take as single words (kept as the starter writes them, never rewritten).
+CONSOLE_SWITCHES = {"-seriess": "series-s", "--series-s": "series-s", "-seriesx": "series-x", "--series-x": "series-x"}
+
+
+def _console_of(args) -> str | None:
+    """The console a starter's arguments ask for ("--console series-s", "--console=series-x", "-SeriesS"), None when
+    they name none (the runtime's own choice)."""
+    if not isinstance(args, list):
+        return None
+    for i, word in enumerate(args):
+        if word == "--":
+            break
+        if word == "--console" and i + 1 < len(args):
+            return args[i + 1]
+        if word.startswith("--console="):
+            return word.split("=", 1)[1]
+        if word.lower() in CONSOLE_SWITCHES:
+            return CONSOLE_SWITCHES[word.lower()]
+    return None
+
+
+CONSOLE_TITLES = {"series-s": "Xbox Series S", "series-x": "Xbox Series X"}
+KNOWN_ARGS = {"run", "--execute", "--console", "--stream-budget", "--"}
+
+
+def analyse_package(root: str, exe: str, prefix: str | None, roles=(), runs: list | None = None) -> dict:
+    """How the package's own starters start `exe`, per console the launcher may ask for: {by_console: {console:
+    {starter, how}}, mapped: [texts], limits: [texts], problems: [problem], notes: [texts], game_dir: {source,
+    value} | None, starters: [names]}. Read only."""
+    runs = starters_running(root, exe, prefix) if runs is None else runs
+    mapped, limits, problems, notes = [], [], [], []
+    out = {"by_console": {}, "mapped": mapped, "limits": limits, "problems": problems, "notes": notes,
+           "game_dir": None, "starters": [_starter_name(r) for r in runs]}
+    if not runs:
+        limits.append(tr('No starter of the package runs {0} with --execute: it is started with the command line its help text shows (run <game> --console <console> --execute).',
+                         os.path.relpath(exe, root)))
+        return out
+    explicit, default = {}, []
+    for result in runs:
+        args = result["args"]
+        if not isinstance(args, list):
+            limits.append(tr('The arguments {0} passes cannot be read: {1}.', _starter_name(result),
+                             getattr(args, "why", "?")))
+            continue
+        console = _console_of(args)
+        if console in CONSOLES:
+            explicit.setdefault(console, result)
+        elif console is None:
+            default.append(result)
+        else:
+            limits.append(tr('{0} passes --console {1}, which the launcher does not know.', _starter_name(result), console))
+    for console in CONSOLES:
+        other = [c for c in CONSOLES if c != console][0]
+        if console in explicit:
+            out["by_console"][console] = {"starter": explicit[console], "how": "explicit"}
+            mapped.append(tr('{0}: started as {1} starts it (--console {2}).', CONSOLE_TITLES[console],
+                             _starter_name(explicit[console]), console))
+        elif default and other in explicit:
+            out["by_console"][console] = {"starter": default[0], "how": "default"}
+            mapped.append(tr('{0}: started as {1} starts it (no --console: the runtime\'s own choice; the package\'s other starter is the {2} one).',
+                             CONSOLE_TITLES[console], _starter_name(default[0]), CONSOLE_TITLES[other]))
+        elif default or explicit:
+            chosen = default[0] if default else explicit[other]
+            out["by_console"][console] = {"starter": chosen, "how": "other"}
+            limits.append(tr('No starter of the package starts it as {0}: the launcher\'s console choice does not reach it ({1} is used).',
+                             CONSOLE_TITLES[console], _starter_name(chosen)))
+    if not out["by_console"]:
+        return out
+    used = []
+    for console in CONSOLES:
+        entry = out["by_console"].get(console)
+        if entry and entry["starter"] not in used:
+            used.append(entry["starter"])
+    for result in used:
+        _map_starter(root, exe, prefix, roles, result, mapped, limits, problems, notes, out)
+    for items in (mapped, limits, notes):
+        unique = []
+        for item in items:
+            if item not in unique:
+                unique.append(item)
+        items[:] = unique
+    seen = set()
+    problems[:] = [p for p in problems if not (str(p["text"]) in seen or seen.add(str(p["text"])))]
+    return out
+
+
+def _map_starter(root, exe, prefix, roles, result, mapped, limits, problems, notes, out) -> None:
+    # Named by the file that starts the runtime (bin\launch.ps1 for both series-*.cmd that call it).
+    name = result.get("script") or _starter_name(result)
+    for text in result["unknown"]:
+        limits.append(tr('Not followed in the starter (named, not guessed): {0}', text))
+    for text in result["fails"]:
+        problems.append(_problem(tr('The package\'s own starter would stop: {0}', text),
+                                 tr('Correct it as {0} expects, then check the runtime again.', name)))
+    args = result["args"] if isinstance(result["args"], list) else []
+    # The arguments: the ones the launcher knows keep their place; any other one is named.
+    title_seen = False
+    i = 0
+    while i < len(args):
+        word = args[i]
+        if word == "--":
+            break
+        if i == 1 and ntpath.basename(word).lower() == GAME_EXE:
+            title_seen = True
+            i += 1
+            continue
+        if word in ("--console", "--stream-budget") and i + 1 < len(args):
+            i += 2
+            continue
+        if word in KNOWN_ARGS or word.startswith("--console=") or word.lower() in CONSOLE_SWITCHES:
+            i += 1
+            continue
+        value = args[i + 1] if i + 1 < len(args) and not args[i + 1].startswith("-") else None
+        limits.append(tr('{0} passes {1}, which the launcher does not know: it is passed as the starter passes it.',
+                         name, word + (" " + value if value is not None else "")))
+        i += 2 if value is not None else 1
+    if not title_seen:
+        limits.append(tr('{0} does not pass the game as "run <game folder>\\{1}": the launcher passes its own game folder there.',
+                         name, GAME_EXE))
+    budget = next((args[k + 1] for k in range(len(args) - 1) if args[k] == "--stream-budget"), None)
+    if budget is not None:
+        mapped.append(tr('--stream-budget {0} (from {1}).', budget, name))
+    elif _chain_mentions(root, result, "--stream-budget"):
+        mapped.append(tr('--stream-budget: not passed, as {0} does with these options.', name))
+    if "--" in args:
+        title_args = args[args.index("--") + 1:]
+        mapped.append(tr('Arguments for the title (after "--"): {0}.', " ".join(title_args)) if title_args
+                      else Msg('No arguments for the title after "--".'))
+    # Switches a script of the chain declares that its starter does not pass (a user could add them by hand): the
+    # launcher starts it as a double-click on the starter does, without them; they are named, not offered.
+    for script, declared in (result.get("declared") or {}).items():
+        left = ["-" + d["name"] for d in declared
+                if not d["given"] and ("-" + d["name"]).lower() not in CONSOLE_SWITCHES]
+        if left:
+            mapped.append(tr('{0} is started without {1}, as a double-click on its starter starts it (the launcher does not offer these switches).',
+                             script, ", ".join(left)))
+    # The settings.
+    shown = []
+    for key, value in result["env"].items():
+        if isinstance(value, starters.Unknown):
+            limits.append(tr('{0} computes {1} in a way the launcher does not read: it is left out.', name, key))
+            continue
+        if value is None:
+            continue
+        role = next((r for r in SETTING_ROLES if prefix and key.upper() == f"{prefix}_{r}"), None)
+        if role in ("CACHE_DIR", "DATA_DIR", "DLSS_PATH", "FSR_PATH") and not starters.is_game_path(value):
+            where = os.path.relpath(value, root) + "\\" if starters.inside(value, root) else value
+            if not os.path.isdir(value) and role in ("DLSS_PATH", "FSR_PATH"):
+                limits.append(tr('{0} = {1}: that folder is not in the package.', key, where))
+            shown.append(f"{key}={where}")
+        elif starters.is_game_path(value):
+            shown.append(f"{key}=<{tr('game folder')}>")
+        else:
+            shown.append(f"{key}={value}")
+    if shown:
+        mapped.append(tr('Settings, as {0} sets them: {1}.', name, ", ".join(shown)))
+    if result["env_clear"]:
+        mapped.append(tr('Cleared from the inherited environment, as the starter does: {0}.', ", ".join(result["env_clear"])))
+    if prefix:
+        for role in ("CACHE_DIR", "DATA_DIR"):
+            key = f"{prefix}_{role}"
+            folder = os.path.join(root, "cache" if role == "CACHE_DIR" else "data")
+            if role in roles and key not in result["env"] and os.path.isdir(folder):
+                mapped.append(tr('{0} = the package\'s {1}\\ (its own, so its saves and shader cache are not split).',
+                                 key, os.path.basename(folder)))
+    frame = [f"{k}={v}" for k, v in result["env"].items() if k.upper().endswith("_FRAME_RATE") and isinstance(v, str)]
+    options = result.get("options") or {}
+    if result["reads"].get("options"):
+        source = os.path.relpath(result["reads"]["options"], root)
+        listed = ", ".join(f"{k} = {v}" + ("" if result["option_source"].get(k) == "file" else " " + tr('(its default)'))
+                           for k, v in options.items())
+        mapped.append(tr('Options read from {0} (key = value): {1}.', source, listed or tr('none')))
+    if frame:
+        mapped.append(tr('Frame rate: {0}.', ", ".join(frame)))
+    cwd = result["cwd"]
+    if isinstance(cwd, starters.Unknown):
+        limits.append(tr('The folder {0} starts it in cannot be read: the package\'s folder is used.', name))
+    elif isinstance(cwd, str) and cwd:
+        where = os.path.relpath(cwd, root) if starters.inside(cwd, root) else cwd
+        mapped.append(Msg("Started in the package's folder.") if where == "." else tr('Started in {0}.', where))
+    for folder in result["dirs"]:
+        if isinstance(folder, starters.Unknown):
+            limits.append(tr('{0} creates a folder the launcher cannot name before the start.', name))
+        elif isinstance(folder, str) and not starters.is_game_path(folder) and not os.path.isdir(folder):
+            limits.append(tr('{0} creates {1} before the start. The launcher does not write into the package: whether the runtime creates it itself is not verified.',
+                             name, (os.path.relpath(folder, root) + "\\") if starters.inside(folder, root) else folder))
+    output = result.get("output")
+    if isinstance(output, str) and output:
+        note = tr('{0} writes the runtime\'s output to {1}; the launcher keeps it in its own log instead.', name,
+                  os.path.relpath(output, root) if starters.inside(output, root) else output)
+        if note not in notes:
+            notes.append(note)
+    if result.get("game_dir") and out["game_dir"] is None:
+        out["game_dir"] = result["game_dir"]
+
+
+def _chain_mentions(root: str, result: dict, word: str) -> bool:
+    for rel in result.get("chain") or []:
+        text = starters.read_text(os.path.join(root, rel), 256 * 1024) or ""
+        if word in text:
+            return True
+    return False
+
+
+class ForkPackage(Adapter):
+    """A package of a VIctory-family runtime (LARP, a fork the launcher has never seen, or a known family in a layout
+    of its own), started the way the package's own starter starts it."""
+    id = "fork-package"
+    name = Msg('Fork (package)')
+    family = ""
+    features = ()
+
+    def kind(self, record: dict):
+        return tr('{0} (package)', family_title(record.get("family"), record.get("prefix")))
+
+    def detect(self, path):
+        return [r for r in _package_records(path) if r["adapter"] == self.id]
+
+    def inspect(self, record):
+        root = record["path"]
+        problems, limits, notes = [], [], []
+        record.setdefault("family", "fork")
+        if not os.path.isdir(root):
+            problems.append(_problem(Msg('The runtime package folder is gone.'), Msg('Add the runtime again from where it is now.'), root))
+            record.update(problems=problems, limits=limits, notes=notes)
+            return record
+        exe = record.get("exe")
+        runs = None
+        if not exe or not os.path.isfile(exe):
+            found = _package_runtime(root)
+            if found is None:
+                problems.append(_problem(Msg('The runtime executable is gone.'), Msg('Add the runtime again from where it is now.'),
+                                         exe or root))
+                record.update(problems=problems, limits=limits, notes=notes,
+                              identity=dict(record.get("identity") or {}, exists=False))
+                return record
+            if exe:
+                notes.append(tr('The runtime executable is now {0}.', os.path.relpath(found[0], root)))
+            exe, runs = found
+        check = check_cli_exe(exe)
+        problems.extend(check["problems"])
+        limits.extend(check["limits"])
+        prefix, family = check["prefix"], check["family"]
+        record.update(exe=exe, prefix=prefix, family=family, roles=check["roles"])
+        identity = _exe_identity(exe, record.get("identity"))
+        identity.update(package_identity(root, exe, identity.get("sha256"), notes))
+        analysis = analyse_package(root, exe, prefix, check["roles"], runs)
+        problems.extend(analysis["problems"])
+        limits.extend(analysis["limits"])
+        notes.extend(n for n in analysis["notes"] if n not in notes)
+        if family not in PROFILES:
+            limits.append(tr('{0} is a fork the launcher has no profile of: it is started the way its own starter starts it, but no build of it has been checked.',
+                             family_title(family, prefix)))
+        notes.append(Msg('The Graphics page\'s settings, shader preparation ahead and the live frame numbers do not apply to this runtime: it starts with the package\'s own settings.'))
+        consoles = {}
+        for console, entry in analysis["by_console"].items():
+            result = entry["starter"]
+            consoles[console] = {"file": result["file"], "chain": result["chain"], "how": entry["how"],
+                                 "args": result["args"] if isinstance(result["args"], list) else None}
+        first = next(iter(analysis["by_console"].values()), None)
+        env = {}
+        if first is not None:
+            for key, value in first["starter"]["env"].items():
+                if isinstance(value, str):
+                    env[key] = value
+        identity["starter"] = analysis["starters"][0] if analysis["starters"] else None
+        identity["starters"] = analysis["starters"]
+        identity["settings_file"] = first["starter"]["file"] if first is not None else None
+        identity["settings"] = sorted(env)
+        identity["exe_rel"] = os.path.relpath(exe, root)
+        record.update(identity=identity, problems=problems, limits=limits, notes=notes, mapped=analysis["mapped"],
+                      consoles=consoles, env=env,
+                      env_clear=first["starter"]["env_clear"] if first is not None else [],
+                      game_dir_starter=(analysis["game_dir"] or {}).get("value"),
+                      game_dir_source=(analysis["game_dir"] or {}).get("source"),
+                      version=identity.get("version"), build=os.path.basename(exe), sha256=identity.get("sha256"))
+        return record
+
+    def command(self, ctx, record, prepare):
+        if prepare:
+            raise ApiError(Msg('This runtime cannot prepare shaders ahead: it builds them while the game runs.'),
+                           status=409, stage="runtime")
+        root, exe = record["path"], record["exe"]
+        game = ctx.game_dir()
+        console = _console(ctx)
+        prefix = record.get("prefix")
+        # Read again now: the options file may have changed since the runtime was checked.
+        analysis = analyse_package(root, exe, prefix, record.get("roles") or ())
+        entry = analysis["by_console"].get(console)
+        notes = [str(common.localize(n)) for n in analysis["notes"]]
+        if entry is None or not isinstance(entry["starter"]["args"], list):
+            argv = [exe, "run", os.path.join(game, GAME_EXE), "--console", console, "--execute"]
+            return {"argv": argv, "cwd": root, "env": {}, "dropped": [], "notes": notes, "starter": None}
+        result = entry["starter"]
+        args = []
+        for word in result["args"]:
+            if word.startswith(GAME_TOKEN):
+                word = game + word[len(GAME_TOKEN):]
+            args.append(word)
+        if len(args) > 1 and ntpath.basename(args[1]).lower() == GAME_EXE:
+            args[1] = os.path.join(game, GAME_EXE)
+        env: dict = {}
+        for pattern in result["env_clear"]:
+            rx = starters._ps_wildcard(pattern)
+            for key in os.environ:
+                if rx.match(key):
+                    env[key] = None           # cleared, as the starter clears it
+        for key, value in result["env"].items():
+            if isinstance(value, starters.Unknown):
+                continue
+            if isinstance(value, str) and GAME_TOKEN in value:
+                value = value.replace(GAME_TOKEN, game)
+            env[key] = value
+        roles = record.get("roles") or []
+        if prefix:
+            for role, sub in (("CACHE_DIR", "cache"), ("DATA_DIR", "data")):
+                key = f"{prefix}_{role}"
+                folder = os.path.join(root, sub)
+                if role in roles and key not in env and os.path.isdir(folder):
+                    env[key] = folder
+        cwd = result["cwd"] if isinstance(result["cwd"], str) and result["cwd"] else root
+        return {"argv": [exe] + args, "cwd": cwd, "env": env, "dropped": [], "notes": notes,
+                "starter": _starter_name(result)}
+
+
+def _package_runtime(root: str):
+    """(exe, starters running it) of a package whose executable is not where it was remembered, or None."""
+    for exe in package_exes(root):
+        if not has_cli_help(exe):
+            continue
+        runs = starters_running(root, exe, settings_prefix(exe)[0])
+        if runs:
+            return exe, runs
+    return None
+
+
+def _package_records(folder: str) -> list[dict]:
+    """The runtime records a folder holds as a package (not inspected): a fork package for each executable a starter at
+    its top runs with --execute (one per folder), a VIctory release for a VIctory executable its .cmd beside it runs,
+    an executable alone otherwise."""
+    folder = os.path.abspath(folder)
+    out, package = [], None
+    for exe in package_exes(folder):
+        if not has_cli_help(exe):
+            continue
+        prefix, _roles = settings_prefix(exe)
+        family = family_of_prefix(prefix)
+        runs = starters_running(folder, exe, prefix)
+        if runs and _victory_release(family, folder, exe, runs):
+            out.append({"adapter": "victory-cli", "path": exe})
+        elif runs and package is None:
+            package = {"adapter": "fork-package", "path": folder, "exe": exe, "family": family}
+            out.append(package)
+        elif not runs:
+            out.append({"adapter": family + "-cli", "path": exe})
+    return out
+
+
+def _victory_release(family: str, root: str, exe: str, runs: list) -> bool:
+    """A VIctory release: its executable at the top, run straight by the .cmd beside it (Play-VIctory.cmd). Its own
+    adapter (victory-cli) knows it; any other layout of any family is a fork package."""
+    return family == "victory" and os.path.normcase(os.path.dirname(exe)) == os.path.normcase(root) and all(
+        r.get("how") == "cmd" for r in runs)
+
+
+ADAPTERS = {a.id: a for a in (LeonidaScript(), VictoryScript(), CliRuntime("victory"), CliRuntime("leonida"),
+                              CliRuntime("larp"), ForkPackage())}
+
+
+def adapter_of(adapter_id: str | None):
+    """The adapter of a record: a fixed one, or "<family>-cli" for any family named by a settings prefix."""
+    if not adapter_id:
+        return None
+    adapter = ADAPTERS.get(adapter_id)
+    if adapter is None and adapter_id.endswith("-cli") and re.fullmatch(r"[a-z][a-z0-9]{1,31}-cli", adapter_id):
+        adapter = CliRuntime(adapter_id[:-4])
+    return adapter
+
+
+def _kind(adapter, record: dict):
+    if adapter is None:
+        return record.get("adapter", "?")
+    kind = getattr(adapter, "kind", None)
+    return kind(record) if callable(kind) else adapter.name
+
+
 
 
 def _console(ctx) -> str:
@@ -701,23 +1378,26 @@ def runtime_id(adapter: str, path: str) -> str:
 
 
 def _status(record: dict) -> str:
-    """"unsupported" when something stops a start, "partial" when it starts but some of the launcher's features do not
-    reach it, "supported" when they all do."""
-    if record.get("problems") or record.get("adapter") not in ADAPTERS:
+    """"unsupported" when something stops a start, "partial" when it starts but something does not reach it or was
+    not verified (each one is listed), "supported" when nothing is left: never decided by a file's name."""
+    if record.get("problems") or adapter_of(record.get("adapter")) is None:
         return "unsupported"
     return "partial" if record.get("limits") else "supported"
 
 
 def _label(record: dict) -> str:
-    adapter = ADAPTERS.get(record.get("adapter"))
-    name = str(common.localize(adapter.name)) if adapter else record.get("adapter", "?")
+    adapter = adapter_of(record.get("adapter"))
+    name = str(common.localize(_kind(adapter, record))) if adapter else record.get("adapter", "?")
     parts = [name]
     if record.get("version"):
-        parts.append("v" + str(record["version"]))
+        parts.append("v" + str(record["version"]).lstrip("vV"))
     build = record.get("build")
     if build:
         parts.append(build)
-    commit = (record.get("identity") or {}).get("commit")
+    identity = record.get("identity") or {}
+    if identity.get("branch"):
+        parts.append(identity["branch"])
+    commit = identity.get("commit")
     if commit:
         parts.append(commit)
     sha = record.get("sha256")
@@ -728,7 +1408,7 @@ def _label(record: dict) -> str:
 
 def inspect(record: dict) -> dict:
     """Checks a runtime record again (files, build, compatibility) and returns it with status and label."""
-    adapter = ADAPTERS.get(record.get("adapter"))
+    adapter = adapter_of(record.get("adapter"))
     record = dict(record)
     if adapter is None:
         record.update(problems=[_problem(tr('Unknown runtime kind "{0}".', record.get("adapter")))], limits=[])
@@ -745,30 +1425,43 @@ def inspect(record: dict) -> dict:
     # another language.
     record["problems"] = common.localize(record.get("problems") or [])
     record["limits"] = common.localize(record.get("limits") or [])
+    record["notes"] = common.localize(record.get("notes") or [])
+    record["mapped"] = common.localize(record.get("mapped") or [])
     record["status"] = _status(record)
     record["label"] = _label(record)
+    record["kind"] = str(common.localize(_kind(adapter, record))) if adapter else record.get("adapter")
     record["checked"] = time.time()
+    record["checks"] = CHECKS
     record["language"] = _checked_as()          # its texts are in this language: checked again in another
     record["id"] = runtime_id(record["adapter"], record["path"])
     return record
 
 
 def identify(path: str) -> list[dict]:
-    """The runtimes `path` holds (a runtime folder, a checkout, or one executable), each inspected. A folder of a
-    package is looked at with its executables one level down."""
+    """The runtimes `path` holds (a runtime folder, a package, a checkout, or one executable), each inspected. A folder
+    is looked at with its executables at its top, in bin\\ and in target\\<build>\\; an executable a package's starter
+    runs is that package's runtime. Decided by the files' contents only."""
     path = os.path.abspath(path)
     found: list[dict] = []
     if os.path.isfile(path):
         if not path.lower().endswith(".exe"):
             return []
-        family = _family_of_exe(path)
-        if family is None:
-            # Not a runtime by its contents; inspected as one anyway so that the user sees why.
-            family = "leonida" if "leonida" in os.path.basename(path).lower() else "victory"
         # An executable inside a Leonida checkout is that checkout's runtime.
         root = _checkout_of(path)
         if root:
             return [inspect({"adapter": "leonida-script", "path": root})]
+        prefix, _roles = settings_prefix(path)
+        family = family_of_prefix(prefix)
+        if has_cli_help(path):
+            for root in package_roots(path):
+                runs = starters_running(root, path, prefix)
+                if not runs:
+                    continue
+                if _victory_release(family, root, path, runs):
+                    return [inspect({"adapter": "victory-cli", "path": path})]
+                # The executable of a package with a starter: the record is the package's.
+                return [inspect({"adapter": "fork-package", "path": root, "exe": path, "family": family})]
+        # Not a runtime by its contents (or one alone): inspected anyway so that the user sees what it is and why.
         return [inspect({"adapter": family + "-cli", "path": path})]
     if not os.path.isdir(path):
         return []
@@ -777,10 +1470,8 @@ def identify(path: str) -> list[dict]:
             found.append(inspect(record))
     if found:
         return found
-    for exe in _candidate_exes(path):
-        family = _family_of_exe(exe)
-        if family is not None:
-            found.append(inspect({"adapter": family + "-cli", "path": exe}))
+    for record in _package_records(path):
+        found.append(inspect(record))
     return found
 
 
@@ -795,7 +1486,8 @@ def _checkout_of(exe: str) -> str | None:
 
 
 def _candidate_exes(folder: str) -> list[str]:
-    """The executables of a folder that may be runtimes: by size and by not being the game or a known helper."""
+    """The executables of a folder that may be runtimes: by size (MIN_EXE_BYTES..MAX_EXE_MB) and by not being the
+    game, an uninstaller or a known helper (unins*, vc_redist*, crashpad*, dxsetup*)."""
     out = []
     try:
         with os.scandir(folder) as found:
@@ -804,27 +1496,25 @@ def _candidate_exes(folder: str) -> list[str]:
         return out
     for entry in entries:
         name = entry.name.lower()
-        if not name.endswith(".exe") or name == GAME_EXE or name.startswith(("unins", "vc_redist", "dxsetup")):
+        if not name.endswith(".exe") or name == GAME_EXE or name.startswith(SKIP_EXES):
             continue
         try:
+            if not entry.is_file():
+                continue
             size = entry.stat().st_size
         except OSError:
             continue
-        if 1024 * 1024 <= size <= MAX_EXE_MB * 1024 * 1024:
+        if MIN_EXE_BYTES <= size <= MAX_EXE_MB * 1024 * 1024:
             out.append(entry.path)
-    return out
+    return sorted(out, key=str.lower)
 
 
 def _family_of_exe(exe: str) -> str | None:
-    """"victory" or "leonida" when the executable has the family's command line and settings; None otherwise."""
-    marks = find_markers(exe, (CLI_MARKERS[0],) + tuple(FAMILY_MARKERS.values()))
-    if not marks[CLI_MARKERS[0]]:
+    """The family of an executable that has the VIctory family's command line ("leonida", "victory", "larp", a
+    fork's prefix in lower case, or "fork" when it names no settings); None for any other program."""
+    if not has_cli_help(exe):
         return None
-    if marks[FAMILY_MARKERS["leonida"]]:
-        return "leonida"
-    if marks[FAMILY_MARKERS["victory"]]:
-        return "victory"
-    return None
+    return family_of_prefix(settings_prefix(exe)[0])
 
 
 # ---------------------------------------------------------------- scanning
@@ -848,14 +1538,17 @@ def drive_roots() -> list[str]:
 
 
 def _wanted(name: str) -> bool:
+    """A hint only (where a drive scan goes): the decision is always the files' contents."""
     low = name.lower()
     return any(word in low for word in RUNTIME_WORDS)
 
 
 def scan(roots: list[str], drives: bool, progress=None, seconds: float = SCAN_SECONDS) -> dict:
-    """Looks for runtimes: in each folder of `roots` (down to SCAN_DEPTH_FOLDER levels) and, with `drives`, on
-    every fixed drive (its root, then only folders whose names hold one of RUNTIME_WORDS, SCAN_DEPTH_DRIVE levels).
-    Returns {found: [records], looked: folders seen, stopped: why it stopped early or ""}."""
+    """Looks for runtimes: in each folder of `roots` (packages down to SCAN_DEPTH_FOLDER levels) and, with `drives`,
+    on every fixed drive (its root, then only folders whose names hold one of RUNTIME_WORDS or whose starter runs a
+    program with --execute, SCAN_DEPTH_DRIVE levels). A package's executable may sit in its bin\\ or target\\<build>\\
+    (that depth is the package's own, not the scan's). Returns {found: [records], looked: folders seen, stopped: why it
+    stopped early or ""}."""
     deadline = time.monotonic() + seconds
     found: dict[str, dict] = {}
     seen = 0
@@ -885,16 +1578,16 @@ def scan(roots: list[str], drives: bool, progress=None, seconds: float = SCAN_SE
                     os.path.join(folder, VictoryScript.SCRIPT)):
                 records = identify(folder)
             else:
-                for exe in _candidate_exes(folder):
-                    low = os.path.basename(exe).lower()
-                    if _wanted(low) or _cmd_runs(folder, low) or depth > 0 and _wanted(os.path.basename(folder)):
-                        family = _family_of_exe(exe)
-                        if family is not None:
-                            records.append(inspect({"adapter": family + "-cli", "path": exe}))
+                hinted = starters.mentions_execute(folder)
+                named = depth > 0 and _wanted(os.path.basename(folder))
+                for record in _package_records(folder) if (hinted or named or _has_wanted_exe(folder)) else []:
+                    if record["adapter"] == "fork-package" or hinted or named or _wanted(os.path.basename(record["path"])):
+                        if _family_of_exe(record.get("exe") or record["path"]) is not None:
+                            records.append(inspect(record))
             for record in records:
                 found[record["id"]] = record
-            if records and any(r["adapter"].endswith("-script") for r in records):
-                continue        # a checkout: its insides are its own
+            if records and any(r["adapter"].endswith("-script") or r["adapter"] == "fork-package" for r in records):
+                continue        # a checkout or a package: its insides are its own
             if depth >= limit:
                 continue
             with os.scandir(folder) as children:
@@ -905,11 +1598,19 @@ def scan(roots: list[str], drives: bool, progress=None, seconds: float = SCAN_SE
                 name = entry.name.lower()
                 if name in SKIP_DIRS or name.startswith("."):
                     continue
-                if everything or depth > 0 and _wanted(os.path.basename(folder)) or _wanted(name):
+                if everything or depth > 0 and _wanted(os.path.basename(folder)) or _wanted(name) or (
+                        starters.mentions_execute(entry.path)):
                     queue.append((entry.path, depth + 1, limit, everything))
         except OSError:
             continue
     return {"found": list(found.values()), "looked": seen, "stopped": stopped}
+
+
+def _has_wanted_exe(folder: str) -> bool:
+    for exe in package_exes(folder):
+        if _wanted(os.path.basename(exe)):
+            return True
+    return False
 
 
 def _cmd_runs(folder: str, exe_low: str) -> bool:
@@ -1010,14 +1711,25 @@ def discover_own(ctx) -> None:
 # ---------------------------------------------------------------- what the page is told
 
 def view(record: dict, active_id: str | None) -> dict:
-    adapter = ADAPTERS.get(record.get("adapter"))
+    adapter = adapter_of(record.get("adapter"))
     identity = record.get("identity") or {}
-    return {"id": record["id"], "adapter": record.get("adapter"), "kind": adapter.name if adapter else "?",
-            "family": adapter.family if adapter else None, "path": record.get("path"), "label": record.get("label"),
+    family = record.get("family") or (adapter.family if adapter else None)
+    consoles = record.get("consoles") or {}
+    return {"id": record["id"], "adapter": record.get("adapter"), "kind": _kind(adapter, record) if adapter else "?",
+            "family": family, "family_name": family_title(family, record.get("prefix")) if family else None,
+            "prefix": record.get("prefix"), "path": record.get("path"), "exe": record.get("exe"),
+            "label": record.get("label"),
             "status": record.get("status"), "status_text": STATUS_NAMES.get(record.get("status"), record.get("status")),
             "version": record.get("version"), "build": record.get("build"), "sha256": record.get("sha256"),
-            "commit": identity.get("commit"), "builds": sorted((identity.get("builds") or {}).keys()),
-            "settings_file": identity.get("settings_file"), "problems": record.get("problems") or [],
+            "commit": identity.get("commit"), "branch": identity.get("branch"),
+            "builds": sorted((identity.get("builds") or {}).keys()),
+            "settings_file": identity.get("settings_file"), "starter": identity.get("starter"),
+            "starters": identity.get("starters") or [],
+            "consoles": {c: " → ".join(v.get("chain") or [v.get("file") or ""]) for c, v in consoles.items()},
+            "settings": {k: v for k, v in (record.get("env") or {}).items() if isinstance(v, str)},
+            "settings_cleared": record.get("env_clear") or [],
+            "mapped": record.get("mapped") or [], "notes": record.get("notes") or [],
+            "problems": record.get("problems") or [],
             "limits": record.get("limits") or [], "source": record.get("source"), "checked": record.get("checked"),
             "active": record["id"] == active_id, "features": list(adapter.features) if adapter else []}
 
@@ -1026,9 +1738,37 @@ def _checked_as() -> str:
     return f"{common.language()}/{CHECKS}"
 
 
+def _checks_of(record: dict) -> int:
+    """The version of the checks a remembered record was made by (runtimes.json of an older launcher has only its
+    "language" mark, "<lang>/<checks>")."""
+    if isinstance(record.get("checks"), int):
+        return record["checks"]
+    mark = str(record.get("language") or "")
+    tail = mark.rpartition("/")[2]
+    return int(tail) if tail.isdigit() else 0
+
+
+def _again(record: dict) -> dict:
+    """A remembered record checked again. One made by older checks is identified again first: the same path may now
+    be another kind (an executable a package's starter runs is that package's, a fork has its own family)."""
+    if _checks_of(record) < CHECKS and record.get("path"):
+        target = record.get("exe") if record.get("adapter") == "fork-package" else record["path"]
+        try:
+            records = identify(target) if target and os.path.exists(target) else []
+        except Exception:   # noqa: BLE001 (a path that cannot be read again keeps its old kind)
+            traceback.print_exc()
+            records = []
+        if records:
+            same = lambda r: os.path.normcase(r.get("exe") or r["path"]) == os.path.normcase(target)   # noqa: E731
+            return (next((r for r in records if r["adapter"] == record.get("adapter")), None)
+                    or next((r for r in records if same(r)), None) or records[0])
+    return inspect(record)
+
+
 def _in_language(ctx) -> None:
     """The remembered texts (problems, limits, labels) said in the launcher's language: a runtime checked in another
-    one is checked again (its hash is kept, so that is quick)."""
+    one, or by older checks, is checked again (its hash is kept, so that is quick). A record whose kind changed is
+    stored under its new id, and stays the active one if it was."""
     now = _checked_as()
     with _lock:
         data = load(ctx)
@@ -1037,10 +1777,18 @@ def _in_language(ctx) -> None:
         if not stale:
             return
         for key in stale:
-            old = data["runtimes"][key]
-            fresh = inspect(old)
+            old = data["runtimes"].pop(key)
+            fresh = _again(old)
             fresh["source"], fresh["added"] = old.get("source"), old.get("added")
-            data["runtimes"][key] = fresh
+            if fresh["id"] in data["runtimes"] and fresh["id"] != key:
+                previous = data["runtimes"][fresh["id"]]
+                fresh["source"] = previous.get("source") or fresh["source"]
+                fresh["added"] = previous.get("added") or fresh["added"]
+            data["runtimes"][fresh["id"]] = fresh
+            if data.get("active") == key:
+                data["active"] = fresh["id"] if fresh["status"] != "unsupported" else data["active"]
+                if data["active"] not in data["runtimes"]:
+                    data["active"] = None
         _save(ctx, data)
 
 
@@ -1051,7 +1799,8 @@ def listing(ctx) -> dict:
     order = {"supported": 0, "partial": 1, "unsupported": 2}
     items.sort(key=lambda r: (not r["active"], order.get(r["status"], 3), r["label"] or ""))
     return {"runtimes": items, "active": data.get("active"), "statuses": dict(STATUS_NAMES),
-            "kinds": {k: a.name for k, a in ADAPTERS.items()}, "can_pick": bool(ctx.can_run)}
+            "kinds": {k: a.name for k, a in ADAPTERS.items()}, "families": {k: p["title"] for k, p in PROFILES.items()},
+            "can_pick": bool(ctx.can_run)}
 
 
 def state(ctx) -> dict:
@@ -1067,10 +1816,11 @@ def state(ctx) -> dict:
 def preflight(ctx, prepare: bool = False) -> list[dict]:
     """What stops a start, each {stage, text, fix, path}: the runtime, the game, the data folder. Empty: it can go."""
     out = []
+    _in_language(ctx)
     record = active(ctx)
     if record is None:
         out.append({"stage": "runtime", "text": Msg('No runtime is selected.'),
-                    "fix": Msg('Settings → Runtime: add the folder or executable of a Leonida or VIctory runtime, or scan for one.'),
+                    "fix": Msg('Settings → Runtime: add the folder or executable of a Leonida, VIctory or LARP runtime (or of a fork of them), or scan for one.'),
                     "path": None})
     else:
         fresh = inspect(record)
@@ -1079,7 +1829,7 @@ def preflight(ctx, prepare: bool = False) -> list[dict]:
         if fresh["status"] == "unsupported":
             for problem in fresh.get("problems") or []:
                 out.append(dict(problem, stage="runtime"))
-        elif prepare and "prepare" not in ADAPTERS[fresh["adapter"]].features:
+        elif prepare and "prepare" not in adapter_of(fresh["adapter"]).features:
             out.append({"stage": "runtime", "path": None, "fix": Msg('Choose a Leonida runtime with its launch script for shader preparation.'),
                         "text": Msg('This runtime cannot prepare shaders ahead: it builds them while the game runs.')})
     game = ctx.game_dir()
@@ -1103,9 +1853,25 @@ def preflight(ctx, prepare: bool = False) -> list[dict]:
     return out
 
 
+def preflight_notes(ctx) -> list[dict]:
+    """What a start should know but that does not stop it, each {stage, text, path}: the package's own game folder
+    (game-dir.txt) naming another folder than the launcher's (the launcher passes its own; the file is left as it is)."""
+    out = []
+    record = active(ctx)
+    game = ctx.game_dir()
+    if record and record.get("game_dir_starter") and game:
+        theirs = str(record["game_dir_starter"])
+        if os.path.normcase(os.path.normpath(theirs)) != os.path.normcase(os.path.normpath(game)):
+            out.append({"stage": "game", "path": theirs,
+                        "text": tr('{0} of the runtime package names {1}; the launcher starts the game from its own game folder, {2}. The file is left as it is.',
+                                   record.get("game_dir_source") or "game-dir.txt", theirs, game)})
+    return out
+
+
 def launch_plan(ctx, prepare: bool = False) -> dict:
-    """The command of a start through the active runtime: {argv, cwd, env, adapter, runtime, dropped}. ApiError
-    (409) naming the stage when something stops it."""
+    """The command of a start through the active runtime: {argv, cwd, env, adapter, runtime, dropped, notes}; in
+    `env` a None value is a variable taken out of the inherited environment (as the package's starter clears it).
+    ApiError (409) naming the stage when something stops it."""
     problems = preflight(ctx, prepare)
     if problems:
         first = problems[0]
@@ -1114,9 +1880,10 @@ def launch_plan(ctx, prepare: bool = False) -> dict:
             text += " " + tr('What to do: {0}', first["fix"])
         raise ApiError(text, status=409, stage=first["stage"], problems=problems)
     record = active(ctx)
-    adapter = ADAPTERS[record["adapter"]]
+    adapter = adapter_of(record["adapter"])
     plan = adapter.command(ctx, record, prepare)
-    plan.update(adapter=adapter.id, runtime=view(record, record["id"]))
+    notes = [str(common.localize(n["text"])) for n in preflight_notes(ctx)] + list(plan.get("notes") or [])
+    plan.update(adapter=adapter.id, runtime=view(record, record["id"]), notes=notes)
     if not os.path.isdir(plan["cwd"]):
         raise ApiError(tr('Cannot start (runtime): its folder does not exist: {0}', plan["cwd"]), status=409,
                        stage="runtime")
@@ -1143,7 +1910,7 @@ def _add(ctx, body: dict) -> dict:
 def _add_path(ctx, path: str, source: str) -> dict:
     records = identify(path)
     if not records:
-        raise ApiError(tr('No runtime was found in {0}. Choose the folder of a Leonida package or checkout, a VIctory checkout, or a runtime executable.', path),
+        raise ApiError(tr('No runtime was found in {0}. Choose the folder of a runtime package (Leonida, VIctory, LARP or a fork of them, with its executable at the top, in bin or in target), a Leonida or VIctory checkout, or a runtime executable.', path),
                        status=404)
     remember(ctx, records, source, activate=any(r["status"] != "unsupported" for r in records) and active(ctx) is None)
     ctx.changed("runtimes")
@@ -1250,7 +2017,8 @@ def routes(ctx) -> dict:
     """(METHOD, "/api/runtimes/<action>") -> handler(body) -> dict."""
     return {
         ("GET", "/api/runtimes/list"): lambda _query: listing(ctx),
-        ("GET", "/api/runtimes/preflight"): lambda query: {"problems": preflight(ctx, query.get("prepare") == "1")},
+        ("GET", "/api/runtimes/preflight"): lambda query: {"problems": preflight(ctx, query.get("prepare") == "1"),
+                                                          "notes": preflight_notes(ctx)},
         ("POST", "/api/runtimes/add"): lambda body: _add(ctx, body),
         ("POST", "/api/runtimes/scan"): lambda body: _scan(ctx, body),
         ("POST", "/api/runtimes/activate"): lambda body: _activate(ctx, body),

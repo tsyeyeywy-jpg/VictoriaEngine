@@ -1,8 +1,10 @@
 // VICTORA Engine Launcher — the "Runtime" section of the Settings page (backend/runtimes.py).
-// Every runtime the launcher knows, with its kind, version and build, and its status: Supported (every launcher
-// setting reaches it), Partially supported (it starts the game; what does not apply is listed), Unsupported (it cannot
-// start the game; why and what to do are listed). Runtimes are added by the Windows dialog (a folder or an
-// executable) or found by a scan the user starts; one is active and can be switched at any time.
+// Every runtime the launcher knows, with its kind and family (Leonida, VIctory, LARP or a fork read from the
+// executable's settings prefix), version, branch and build, the starter of its package (read, never run), the settings
+// it passes and what of it is mapped, and its status: Supported (a known family, and everything reaches it as its own
+// starter passes it), Partially supported (it starts the game; what does not apply or was not verified is listed),
+// Unsupported (it cannot start the game; why and what to do are listed). Runtimes are added by the Windows dialog (a
+// folder or an executable) or found by a scan the user starts; one is active and can be switched at any time.
 // GET /api/runtimes/list; POST add, scan, activate, recheck, forget, open-folder.
 
 import { t } from "../i18n.js";
@@ -55,16 +57,34 @@ export function runtimeSection(ctx) {
     }
   }
 
+  function mono(text, title) {
+    return h("span", { class: "mono selectable", title: title || text }, text);
+  }
+
   function item(runtime) {
     const tone = TONES[runtime.status] || "info";
+    const consoles = Object.entries(runtime.consoles || {});
+    const settings = Object.entries(runtime.settings || {});
     const facts = [
       [t("Kind"), runtime.kind],
+      runtime.family_name ? [t("Family"), runtime.prefix ? `${runtime.family_name} (${runtime.prefix}_*)` : runtime.family_name] : null,
       [t("Version"), runtime.version || t("not stated by the runtime")],
       [t("Build"), [runtime.build, runtime.builds && runtime.builds.length > 1 ? `(${runtime.builds.join(", ")})` : ""]
         .filter(Boolean).join(" ") || fmt.DASH],
+      runtime.branch ? [t("Branch"), h("span", { class: "mono" }, runtime.branch)] : null,
       runtime.commit ? [t("Commit"), h("span", { class: "mono" }, runtime.commit)] : null,
       runtime.sha256 ? [t("SHA-256"), h("span", { class: "mono selectable", title: runtime.sha256 }, runtime.sha256.slice(0, 16) + "…")] : null,
-      runtime.settings_file ? [t("Settings from"), h("span", { class: "mono" }, runtime.settings_file)] : null,
+      runtime.exe && runtime.exe !== runtime.path ? [t("Executable"), mono(fmt.path(runtime.exe, 72), runtime.exe)] : null,
+      consoles.length
+        ? [t("Starter"), h("div", { class: "runtime__lines" }, consoles.map(([console, chain]) =>
+          h("div", {}, h("span", { class: "muted" }, (console === "series-s" ? "Series S" : console === "series-x" ? "Series X" : console) + ": "),
+            mono(chain))))]
+        : (runtime.settings_file ? [t("Settings from"), h("span", { class: "mono" }, runtime.settings_file)] : null),
+      settings.length
+        ? [t("Its settings"), h("div", { class: "runtime__lines" }, settings.map(([key, value]) => mono(`${key}=${value}`)))]
+        : null,
+      runtime.settings_cleared && runtime.settings_cleared.length
+        ? [t("Cleared from the environment"), mono(runtime.settings_cleared.join(", "))] : null,
       [t("Path"), h("span", { class: "mono selectable", title: runtime.path }, fmt.path(runtime.path, 72))],
       [t("Where from"), SOURCES[runtime.source] || runtime.source || fmt.DASH],
     ].filter(Boolean);
@@ -76,6 +96,15 @@ export function runtimeSection(ctx) {
     for (const limit of runtime.limits || []) {
       notes.push(h("li", { class: "runtime__limit muted" }, limit));
     }
+    const group = (title, texts, cls) => h("div", { class: "runtime__group" },
+      h("div", { class: "runtime__heading" }, title),
+      h("ul", { class: ["runtime__notes", cls].filter(Boolean).join(" ") }, texts.map((text) => h("li", {}, text))));
+    const mapped = runtime.mapped || [];
+    const info = runtime.notes || [];
+    const mappedBlock = mapped.length ? group(t("Mapped from its starter"), mapped) : null;
+    const limitsHeading = (runtime.limits || []).length && runtime.status !== "unsupported"
+      ? h("div", { class: "runtime__heading" }, t("Not mapped or not verified (why it is partial)")) : null;
+    const infoBlock = info.length ? group(t("Good to know"), info, "muted") : null;
     const actions = [];
     if (!runtime.active && runtime.status !== "unsupported") {
       actions.push(ui.button({ label: t("Use this runtime"), icon: "check", size: "s", kind: "primary",
@@ -101,7 +130,10 @@ export function runtimeSection(ctx) {
       actions: h("div", { class: "row" }, ui.badge(runtime.status_text, tone)),
     },
     ui.kv(facts),
+    mappedBlock,
+    limitsHeading,
     notes.length ? h("ul", { class: "runtime__notes" }, notes) : null,
+    infoBlock,
     h("div", { class: "row runtime__actions" }, actions));
   }
 
@@ -116,7 +148,7 @@ export function runtimeSection(ctx) {
     if (!list.some((r) => r.active)) {
       children.push(ui.banner({
         kind: "warn", title: t("No runtime is selected"),
-        text: t("The launcher has no runtime of its own. Add the folder of a Leonida package or checkout, a VIctory checkout, or a runtime executable (for example a VIctory release build), or scan the drives for one."),
+        text: t("The launcher has no runtime of its own. Add the folder of a runtime package (Leonida, VIctory, LARP or a fork of them), a Leonida or VIctory checkout, or a runtime executable, or scan the drives for one."),
       }));
     }
     for (const runtime of list) {
@@ -150,7 +182,7 @@ export function runtimeSection(ctx) {
   load();
   return ui.section({
     title: t("Runtime"),
-    description: t("What starts the game. A file name decides nothing: each runtime is checked by its contents (64-bit program, command line, settings, DLLs). Nothing is run while it is checked."),
+    description: t("What starts the game. A file name decides nothing: each runtime is checked by its contents (64-bit program, command line, settings prefix, DLLs), and a package is started the way its own starter starts it. Nothing is run while it is checked: starters are read, not run."),
     actions,
   }, body);
 }

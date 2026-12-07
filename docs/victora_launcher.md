@@ -41,7 +41,7 @@ fetched.
 | `--no-run` | preview: nothing is ever started (no game, no script, no dialog, no Explorer); handlers answer what they would run |
 | `--stay` | keep serving after the window closed |
 | `--settings-dir DIR` | a settings folder of its own (tests): `launcher.json` lives there and starts with a data and a mods folder inside it, so nothing of yours is touched |
-| `--runtime PATH` | a runtime to add and make active: a Leonida package or checkout, a VIctory checkout, or a runtime `.exe` (alias `--repo`; see [Runtimes](#runtimes)) |
+| `--runtime PATH` | a runtime to add and make active: a Leonida package or checkout, a fork's package (LARP or any other), a VIctory checkout, or a runtime `.exe` (alias `--repo`; see [Runtimes](#runtimes)) |
 
 Without `--port`, `--no-window`, `--no-run` and `--settings-dir`, a second start opens the window of the launcher
 that already runs instead of starting another (`%LOCALAPPDATA%\Leonida\victora-launcher.json`).
@@ -50,8 +50,9 @@ Standard library only (Python 3.12+, `python -I`), plain ES modules and CSS with
 
 ## Runtimes
 
-The launcher ships no runtime of its own. A **runtime** is what starts the game: a build of Leonida or VIctory, or
-of a compatible fork. `backend\runtimes.py` finds, identifies, checks and remembers them, and the Settings page's
+The launcher ships no runtime of its own. A **runtime** is what starts the game: a build of Leonida, VIctory, LARP or
+any other fork of the VIctory family. `backend\runtimes.py` finds, identifies, checks and remembers them
+(`backend\starters.py` reads a package's starters without running them), and the Settings page's
 first section, «Runtime», lists them (`web\js\pages\runtimes-section.js`). One is active; the next start goes
 through it. Switching is one click and needs no reinstall.
 
@@ -62,51 +63,83 @@ and builds its launch command:
 | --- | --- | --- | --- |
 | `leonida-script` | a Leonida package or checkout: `scripts\play-d3d12.ps1` and `d3d12\target\{play,diag,release}\leonida.exe` | Windows PowerShell (full path, never from PATH) `-File play-d3d12.ps1` with the Graphics page's switches | all: graphics settings, shader preparation, live status, presets |
 | `victory-script` | a VIctory checkout: `scripts\play.ps1` and `target\{diag,release}\victory.exe` | PowerShell 7 `-File play.ps1 -Exe <game exe> -Console <console>` | the script picks its own settings |
-| `victory-cli` | one VIctory-family executable (a release or fork build) | `<exe> run <game exe> --console <series-s|series-x> --execute`, with the `VICTORY_*` settings of the `.cmd` beside it | its own settings |
+| `fork-package` | a package of any VIctory-family runtime (LARP, a fork never seen, a known family in a layout of its own): its executable at the top, in `bin\` or `target\{release,diag,play}\` (two folders down at most), run with `--execute` by a `.cmd`/`.bat` at its top (directly or through the PowerShell script it calls) | exactly as that starter starts it, for the console asked (see below): its argv, its settings, the settings it clears (`env` value `None`), its folder | its own settings |
+| `victory-cli` | a VIctory release: `victory*.exe` at the top, run straight by the `Play-VIctory.cmd` beside it, or alone | `<exe> run <game exe> --console <series-s|series-x> --execute`, with the `VICTORY_*` settings of the `.cmd` beside it | its own settings |
 | `leonida-cli` | a Leonida executable without its launch script | the same command line, `LEONIDA_CACHE_DIR` and `LEONIDA_DATA_DIR` in the data folder | built-in defaults |
+| `<family>-cli` | any other runtime executable without a starter of its package (`larp-cli`, `acme-cli`, `fork-cli` when it names no settings) | the same command line; `<PREFIX>_CACHE_DIR`/`_DATA_DIR` in the data folder when it reads them | built-in defaults |
 
 A launch script older or newer than the launcher may lack some of the switches the Graphics page passes: those are
 left out of the command and named, in the runtime's limits and in the launch log.
 
+**A fork's package** (`fork-package`). Its starters are read by `starters.py`, statically: `cmd` lines (`set`,
+`set "X=…"`, `if defined/exist`, `cd`, `call`, `powershell -File … %*`, the program it runs; `rem` and `::` lines
+skipped) and a subset of PowerShell (`param()`, `$PSScriptRoot`, variables, `Join-Path`, `Split-Path`,
+`Get-Content`, `Test-Path`, `if`/`foreach`, hashtables, `-replace`/`-split`/`-match`, `$env:X = …`,
+`Get-ChildItem env:X_* | Remove-Item`, `New-Item -ItemType Directory`, `Set-Location`, `& <exe>` and
+`Start-Process -ArgumentList` re-split as Windows splits a command line). A value it cannot know (a file outside the
+package, a value computed at run time) is named as a limit, never guessed; known folders (`%LOCALAPPDATA%` …) are
+expanded. Per console: the starter that passes `--console <it>` (or `-SeriesS`, `--console=…`); a starter that
+passes none is the runtime's own choice, used for the other console when one starter names a console; a console no
+starter reaches is a limit. Mapped and said under the runtime: the console switches, `--stream-budget`, the options
+file (`key = value`, read at each start as the starter reads it at each launch), the frame rate, the arguments for the
+title after `--`, the settings, the settings cleared, the folder it starts in, and the switches of its script it is
+started without. The starter's game folder (`game-dir.txt`, a `*_GAME_DIR` variable) is replaced by the launcher's;
+when it names another folder, the start says so (`preflight_notes`). The runtime's output goes to the launcher's log,
+not to the package's log file (said as a note). Nothing is written into the package.
+
 **A file name decides nothing.** Nothing found is ever run while it is checked; the files are only read:
 
 - the PE header: a 64-bit x64 Windows program (a 32-bit build, a text file named `.exe`, a shortcut are refused);
-- the words of the runtime's command line in the file (the `run` subcommand's help, `--execute`, the console names)
-  and the settings prefix of its family (`VICTORY_`, `LEONIDA_`): a renamed Windows program or a library test binary
-  named `leonida*.exe` is unsupported;
+- the words of the runtime's command line in the file (the `run` subcommand's help, `--execute`, the console names):
+  a renamed Windows program or a library test binary named `leonida*.exe` is unsupported;
+- the settings prefix of its family, read from the names of the settings in the file (`<PREFIX>_CACHE_DIR`,
+  `_DATA_DIR`, `_LOG`, `_DLSS_PATH`, `_FSR_PATH`, `_FRAME_RATE`, `_GAME_DIR`; at least one of the first two, a bounded
+  read): `LEONIDA`, `VICTORY` and `LARP` are profiles, any other prefix is a fork with no profile (a limit), none at all
+  is a limit too; never a refusal by itself;
 - every DLL of its import table, beside it or in Windows (a missing Visual C++ runtime is named with what to install);
 - for a script runtime: the script's `param()` block (the switches the launcher needs), a build of the runtime, and
   PowerShell (Windows PowerShell 5.1 for Leonida, PowerShell 7 for VIctory's scripts);
 - the game folder before a start: `game_scarlett_master.exe` there and a 64-bit Windows executable.
 
-**Identity.** Kind, version (the `Cargo.toml` version of a checkout, else the executable's FileVersion), build
-(`play`, `diag`, `release`, or the executable's name), git commit (read from `.git` without git), SHA-256 of the
-executable (kept with its size and time, so an unchanged file is not read again), and the `.cmd` its settings come
-from.
+**Identity.** Kind and family (with its settings prefix), version (`BUILD.txt`, `VERSION`, `version.txt` of a package,
+the `Cargo.toml` version of a checkout, else the executable's FileVersion), build (`play`, `diag`, `release`, or the
+executable's name), branch and commit (`BUILD.txt`, else `.git` read without git), SHA-256 of the executable (kept
+with its size and time, so an unchanged file is not read again; a different one named in `BUILD.txt` is said), and
+the starter or `.cmd` its settings come from.
 
-**Status.** *Supported*: every launcher setting reaches it. *Partially supported*: it starts the game, and what does
-not apply is listed. *Unsupported*: it cannot start the game; each reason comes with what to do. An unsupported
-runtime is never made active.
+**Status.** Never decided by a file's name. *Supported*: a known family, and everything reaches it (every launcher
+setting for a Leonida package; for a fork's package, everything its starter does mapped and verified).
+*Partially supported*: it starts the game, and each thing that is not mapped, does not apply or was not verified is
+listed. *Unsupported*: it cannot start the game (no runtime command line, not x64, missing DLLs, the executable gone,
+its own starter would stop); each reason comes with what to do. An unsupported runtime is never made active. There
+is no switch to treat a runtime as compatible.
 
 **Where runtimes come from.** Nothing is looked for without the user asking, except the launcher's own two places:
 
 - the `runtime` folder beside the launcher (a package may bring one), and the checkout the launcher sits in;
 - «Add folder…» and «Add executable…» (Windows' own dialogs);
-- «Scan a folder…» (that folder, five levels down) and «Scan drives» (each fixed drive's root and, three levels
-  down, folders whose names hold gta, leonida, victory, victora, recomp, runtime or vice; system folders,
-  `node_modules`, `.git` and build output are skipped; it stops after 45 s or 60,000 folders);
+- «Scan a folder…» (packages in that folder, five levels down) and «Scan drives» (each fixed drive's root and, three
+  levels down, folders whose names hold gta, leonida, victory, victora, recomp, runtime, vice, larp or fork, or whose
+  starter runs a program with `--execute`; names are hints only, contents decide; system folders, `node_modules`,
+  `.git` and build output are skipped; it stops after 45 s or 60,000 folders). A package's executable may sit in its
+  `bin\` or `target\<build>\` (the package's own depth, not the scan's); `unins*`, `vc_redist*`, `crashpad*`,
+  `dxsetup*`, the game's executable, programs under 1 MB or over 400 MB are not looked at;
 - `--runtime PATH` (alias `--repo`) at start: added and made active.
 
 **Remembered** in `runtimes.json` in the launcher's settings folder, with the active one. A runtime is checked again
 when the list is shown in another language or by newer checks, with «Check again», and before every start (the
-preflight). When the active one is a Leonida checkout, the launcher looks for its builds and DLSS files there.
+preflight). A record made by older checks (`checks` below `runtimes.CHECKS`, 3) is identified again first: an
+executable a package's starter runs becomes that package (a new id), and the active one stays active under it. When
+the active one is a Leonida checkout, the launcher looks for its builds and DLSS files there.
 
 **A start.** `runner.play` asks `runtimes.launch_plan`: the preflight names the stage that stops a start (runtime,
 game) with what to do, as `409` with `stage` and `problems`; else the adapter's command, its working folder (the
-runtime's own) and its environment. A failure to start names the program, the folder and the Windows error, and the
+runtime's own) and its environment (a `None` value: a variable taken out of the inherited one, as a package's starter
+clears it), and `notes` the runner writes to the launch log (the package's game folder differing from the launcher's,
+the output that goes to the launcher's log). A failure to start names the program, the folder and the Windows error, and the
 exit codes Windows uses for a missing DLL, a wrong architecture or a failed initialisation are said in words.
 
-Routes: `GET /api/runtimes/list`, `GET /api/runtimes/preflight[?prepare=1]`, `POST /api/runtimes/add {kind:
+Routes: `GET /api/runtimes/list`, `GET /api/runtimes/preflight[?prepare=1]` (`{problems, notes}`), `POST /api/runtimes/add {kind:
 folder|file}`, `scan {where: drives|folder}` (a job, `runtimes-scan`), `activate {id}`, `recheck {id?}`, `forget
 {id}`, `open-folder {id}`. The diagnostics report names the active runtime (kind, status, version, build, commit,
 SHA-256 prefix, problems and limits) and writes runtime folders as `<runtime folder>`.
@@ -385,7 +418,7 @@ home folder as `~`, and leaves out the line of the programs that run on this PC.
 
 ### О лаунчере (About)
 
-The emblem and wordmark, the launcher's version (`appearance.VERSION`, 1.1.0), the checkout's commit and its date,
+The emblem and wordmark, the launcher's version (`appearance.VERSION`, 1.2.0), the checkout's commit and its date,
 the runtime's builds (`d3d12\target\play` and `diag`: when built, size, the features of `built-with.txt`), whether
 NVIDIA's DLSS files are in place, the package manifest, Python and Windows; what the launcher is and is not; the
 credits, read at run time: first the original Leonida project by NotRexed and contributors (the Credits of

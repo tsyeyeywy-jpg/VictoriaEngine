@@ -823,11 +823,17 @@ def stop_tree(process: subprocess.Popen) -> None:
 
 
 def spawn(command: list[str], cwd: str, env: dict | None = None) -> subprocess.Popen:
-    """Starts `command` in `cwd` with its output (stderr too) on a pipe; `env` adds variables to the launcher's own."""
+    """Starts `command` in `cwd` with its output (stderr too) on a pipe; `env` adds variables to the launcher's own
+    (a None value takes that variable out, as a runtime package's own starter may clear it)."""
     kwargs: dict = {}
     if env:
         merged = dict(os.environ)
-        merged.update({str(k): str(v) for k, v in env.items()})
+        for key, value in env.items():
+            if value is None:
+                for name in [n for n in merged if n.lower() == str(key).lower()]:
+                    del merged[name]
+            else:
+                merged[str(key)] = str(value)
         kwargs["env"] = merged
     if WINDOWS:
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW

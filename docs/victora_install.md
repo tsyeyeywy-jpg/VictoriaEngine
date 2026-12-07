@@ -18,7 +18,7 @@ settings folder (`%APPDATA%\Leonida\victora`) and the data folder you choose.
 2. Check the download (optional but recommended), in PowerShell in the download folder:
 
    ```powershell
-   (Get-FileHash .\VictoriaEngine-1.1.0-win64-portable.zip -Algorithm SHA256).Hash
+   (Get-FileHash .\VictoriaEngine-1.2.0-win64-portable.zip -Algorithm SHA256).Hash
    ```
 
    The value must be the one written for that file in `SHA256SUMS.txt`.

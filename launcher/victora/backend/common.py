@@ -34,7 +34,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 APP_NAME = "VICTORA Engine Launcher"
 HERE = os.path.dirname(os.path.abspath(__file__))          # launcher/victora/backend
 ROOT = os.path.dirname(HERE)                               # launcher/victora
