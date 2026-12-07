@@ -112,7 +112,7 @@ def status_file(pid: int = GAME_PID, scene_seconds: float = 300.0, ended=None, f
     }
 
 
-DESCRIBE = {"console": "series-s", "profile_id": "performance", "profile_name": "Производительность",
+DESCRIBE = {"console": "series-s", "profile_id": "performance", "profile_name": 'Performance',
             "upscaler": "dlss-quality", "output": [1920, 1080], "render": [1280, 720], "render_scale": 0.6667,
             "dynamic_resolution": False, "fps_cap": 30, "sharpen": 0.4, "title_graphics": "performance",
             "anisotropy": 16, "ray_tracing": False, "fullscreen": True, "warnings": ["Мало свободной памяти."]}
@@ -262,7 +262,7 @@ class StateMachine(RunnerCase):
         result = run.finish(0, status_file())
         self.assertTrue(result["fine"])
         self.assertEqual(result["tone"], "ok")
-        self.assertTrue(result["text"].startswith("Успешный запуск"))
+        self.assertTrue(result["text"].startswith('Successful launch'))
         self.assertTrue(run.good)
         self.assertEqual([s["state"] for s in run.stages()], ["done", "skipped", "done", "done", "done", "done"])
         self.assertFalse(run.snapshot()["running"])
@@ -341,26 +341,26 @@ class Verdicts(unittest.TestCase):
     def test_codes_without_a_verdict_are_russian(self):
         memory = runner.outcome(core, "", 75, None, lines=["Memory check: 12 GB of commit free, 27 GB needed.",
                                                             "Close programs or enlarge the page file."])
-        self.assertEqual(memory["text"], "Не запущено: не хватает памяти (код 75)")
+        self.assertEqual(memory["text"], 'Not launched: not enough memory (code 75)')
         self.assertIn("Memory check", memory["memory_report"])
         self.assertEqual(runner.outcome(core, "unknown", 2, None)["tone"], "bad")
-        self.assertIn("нарушение доступа", runner.outcome(core, "", 0xC0000005, None)["text"])
+        self.assertIn("access violation", runner.outcome(core, "", 0xC0000005, None)["text"])
         self.assertIn("0x80000001", runner.exit_text(0x80000001))
-        self.assertEqual(runner.exit_text(0), "Завершено (код 0)")
+        self.assertEqual(runner.exit_text(0), 'Finished (code 0)')
         # A crash the scripts name: the core's English name of the code is said in Russian, the numbers with commas.
         crashed = runner.outcome(core, "crashed", 0xC0000409, status_file())
-        self.assertIn("аварийный выход (fast fail)", crashed["text"])
+        self.assertIn('emergency exit (fast fail)', crashed["text"])
         self.assertNotIn(core.EXIT_NAMES[0xC0000409], crashed["text"])
-        self.assertNotRegex(crashed["text"], r"\d\.\d")
+        self.assertIn("average 21.4 FPS", crashed["text"])
 
     def test_stops(self):
         status = status_file()
         gentle = runner.outcome(core, "closed", 0, status, {"how": "window"})
         self.assertTrue(gentle["fine"])
-        self.assertTrue(gentle["text"].startswith("Остановлено: окно игры закрыто"))
+        self.assertTrue(gentle["text"].startswith("Stopped: the game window was closed"), gentle["text"])
         # The core writes "21.4"; the launcher's Russian has the decimal comma (runner.russian_text).
-        self.assertIn("средний 21,4 FPS", gentle["text"])
-        self.assertNotRegex(gentle["text"], r"\d\.\d")
+        self.assertIn("average 21.4 FPS", gentle["text"])
+        self.assertIn("average 21.4 FPS", gentle["text"])
         forced = runner.outcome(core, "crashed", 1, status, {"how": "force"})
         self.assertFalse(forced["fine"])
         self.assertEqual(forced["tone"], "warn")
@@ -434,12 +434,12 @@ class Starting(RunnerCase):
 
     def test_refused_while_a_job_runs(self):
         gate = threading.Event()
-        job = self.ctx.jobs.start("verify", lambda progress: gate.wait(5) and None, title="Проверка файлов")
+        job = self.ctx.jobs.start("verify", lambda progress: gate.wait(5) and None, title='File check')
         try:
             with self.assertRaises(common.ApiError) as caught:
                 self.sup.play({})
             self.assertEqual(caught.exception.status, 409)
-            self.assertIn("Проверка файлов", caught.exception.message)
+            self.assertIn('File check', caught.exception.message)
         finally:
             gate.set()
             self.ctx.jobs.wait(job, 5)
@@ -511,18 +511,18 @@ class WholeStart(RunnerCase):
         runs = self.ctx.read_json(runner.HISTORY_FILE, [])
         self.assertEqual(len(runs), 1)
         self.assertEqual(runs[0]["scene"]["fps_average"], 21.4)
-        self.assertEqual(runs[0]["profile_name"], "Производительность")
+        self.assertEqual(runs[0]["profile_name"], 'Performance')
         good = self.sup.last_good()
         self.assertEqual(good["source"], "victora")
         self.assertEqual(good["profile_id"], "performance")
-        self.assertIn("сцена", good["note"])
+        self.assertIn('scene', good["note"])
         core_good = self.ctx.settings()["last_good"]
         self.assertTrue(core_good["options"]["series_s"])
         self.assertEqual(core_good["options"]["dlss_mode"], "quality")
         run_events = self.events("run")
         self.assertTrue(run_events[0]["running"], "the rail hears that the game runs")
         self.assertFalse(run_events[-1]["running"])
-        self.assertIn("Успешный запуск", run_events[-1]["verdict_text"])
+        self.assertIn('Successful launch', run_events[-1]["verdict_text"])
         logged = self.ctx.log_tail()["lines"]
         self.assertIn("Memory check: 31 GB of commit free, 27 GB needed.", logged)
         self.assertFalse(any(line.startswith("@leonida") for line in logged), "marks stay out of the log")
@@ -711,7 +711,7 @@ class LastGood(RunnerCase):
 
         def set_option(ctx, key, value, confirmed=False):
             if key == "ray_tracing" and value and not confirmed:
-                raise common.ApiError("Трассировку лучей включают только с подтверждением на странице «Графика».",
+                raise common.ApiError('Ray tracing is turned on only with confirmation on the "Graphics" page.',
                                       status=409)
             calls.append((key, value))
             current["options"][key] = value
@@ -732,7 +732,7 @@ class LastGood(RunnerCase):
         self.assertTrue(answer["restored"])
         self.assertEqual(calls, [("profile", "performance"), ("fps_cap", 20)])
         self.assertEqual(len(answer["skipped"]), 1)
-        self.assertIn("Трассировку", answer["skipped"][0])
+        self.assertIn("Ray tracing", answer["skipped"][0])
 
     def test_without_a_setter_it_reports(self):
         run = runner.RunState(core, "play", ["x"], dict(DESCRIBE), {"profile": "performance"})
@@ -740,7 +740,7 @@ class LastGood(RunnerCase):
         self.sup.remember_good(run)
         answer = self.sup.restore_last_good({})
         self.assertFalse(answer["restored"])
-        self.assertIn("Производительность", answer["message"])
+        self.assertIn('Performance', answer["message"])
 
 
 class Routes(RunnerCase):
@@ -792,8 +792,8 @@ class Routes(RunnerCase):
             self.ctx.modules["runner"] = runner
             self.sup.run, self.sup.process = runner.RunState(core, "prepare", ["powershell"]), Process()
             with self.assertRaises(common.ApiError) as refused:
-                self.ctx.require_no_game("очистить кэш")
-            self.assertIn("подготовка шейдеров", refused.exception.message)
+                self.ctx.require_no_game("clear the cache")
+            self.assertIn("Shader preparation", refused.exception.message)
         finally:
             self.sup.run, self.sup.process = None, None
             self.ctx.modules.pop("runner", None)

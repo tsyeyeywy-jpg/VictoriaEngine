@@ -5,8 +5,10 @@
 // The backend works out what a rebinding changes (the key left behind, the action that swaps onto it), and the page
 // shows that before anything is saved. Nothing here reaches the game before its next start.
 
+import { t, pl } from "../i18n.js";
+
 const TAB_IDS = ["mouse", "foot", "vehicle", "gamepad", "prompts"];
-const CONTEXT_WORD = { foot: "Пешком", vehicle: "В транспорте" };
+const CONTEXT_WORD = { foot: t("On foot"), vehicle: t("In vehicles") };
 const CONTEXT_ICON = { foot: "walk", vehicle: "car" };
 const MODIFIER_CODES = new Set(["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight"]);
 const SENS_STEPS = 1000;
@@ -67,7 +69,7 @@ export function posFromSens(value) {
 
 export default {
   id: "controls",
-  title: "Управление",
+  title: t("Controls"),
   icon: "gamepad",
   order: 30,
   mount(el, ctx) {
@@ -80,9 +82,9 @@ export default {
 
     const headActions = h("div", { class: "ctl-head-actions" });
     el.append(ui.pageHeader({
-      title: "Управление",
-      subtitle: "Мышь, клавиатура и геймпад в рантайме D3D12. Всё сохраняется сразу и действует со следующего "
-        + "запуска игры.",
+      title: t("Controls"),
+      subtitle: t("Mouse, keyboard and gamepad in the D3D12 runtime. Everything is saved at once and takes effect from the next ")
+        + t("game launch."),
       actions: headActions,
     }));
     const body = h("div", { class: "ctl-body" });
@@ -100,8 +102,8 @@ export default {
           return;
         }
         body.replaceChildren(ui.banner({
-          kind: "bad", title: "Настройки управления не загрузились", text: err.message,
-          actions: ui.button({ label: "Повторить", icon: "refresh", onClick: start }),
+          kind: "bad", title: t("Control settings did not load"), text: err.message,
+          actions: ui.button({ label: t("Retry"), icon: "refresh", onClick: start }),
         }));
         return;
       }
@@ -187,18 +189,18 @@ export default {
       /** "Пешком: ...; в транспорте: ..." of a layout key in the layout in use. */
       function meaningsOf(name) {
         if (!name || name === "None") {
-          return "ничего";
+          return t("nothing");
         }
         const row = rowMap().get(name);
         const foot = row && row.foot ? row.foot.does : null;
         const vehicle = row && row.vehicle ? row.vehicle.does : null;
         if (!foot && !vehicle) {
-          return "ничего";
+          return t("nothing");
         }
         if (foot === vehicle) {
           return foot;
         }
-        return `пешком: ${foot || "ничего"}; в транспорте: ${vehicle || "ничего"}`;
+        return t`on foot: ${foot || t("nothing")}; in vehicles: ${vehicle || t("nothing")}`;
       }
 
       function isDefaultBinding(row) {
@@ -214,7 +216,7 @@ export default {
       /** A control with the small "back to the default" button beside it. */
       function withReset(control, name, defaultText) {
         const reset = ui.iconButton({
-          icon: "undo", size: "s", label: `Вернуть по умолчанию (${defaultText})`,
+          icon: "undo", size: "s", label: t`Restore default (${defaultText})`,
           onClick: () => post("/api/controls/reset", { what: "option", name }),
         });
         reset.classList.add("ctl-reset");
@@ -261,21 +263,21 @@ export default {
       watch((s) => {
         const n = s.changed.length + movedCount(s);
         changedBadge.replaceChildren(n
-          ? ui.badge(`Изменено: ${fmt.int(n)}`, "accent")
-          : ui.badge("Всё по умолчанию"));
+          ? ui.badge(t`Changed: ${fmt.int(n)}`, "accent")
+          : ui.badge(t("All defaults")));
       });
       headActions.append(changedBadge, ui.button({
-        label: "Сбросить всё", icon: "undo", kind: "ghost",
+        label: t("Reset all"), icon: "undo", kind: "ghost",
         onClick: async () => {
           const sure = await ctx.confirm({
-            title: "Сбросить всё управление?",
-            text: "Мышь, раскладка, переназначенные клавиши, подсказки кнопок и геймпад вернутся к значениям "
-              + "рантайма по умолчанию. Игра получит их при следующем запуске.",
-            danger: true, confirmLabel: "Сбросить",
+            title: t("Reset all controls?"),
+            text: t("Mouse, layout, remapped keys, button prompts and gamepad will go back to the runtime's ")
+              + t("defaults. The game gets them on its next launch."),
+            danger: true, confirmLabel: t("Reset"),
           });
           if (sure) {
             await post("/api/controls/reset", { what: "all", confirm: true });
-            ctx.toast("Управление сброшено к значениям по умолчанию", "ok");
+            ctx.toast(t("Controls reset to defaults"), "ok");
           }
         },
       }));
@@ -286,8 +288,8 @@ export default {
       let running = Boolean((ctx.state() || {}).runner && ctx.state().runner.running);
       function paintRun() {
         put(runSlot, running ? ui.banner({
-          kind: "warn", title: "Игра запущена",
-          text: "Она читает эти настройки только при запуске: изменения подействуют после перезапуска игры.",
+          kind: "warn", title: t("Game running"),
+          text: t("It reads these settings only at launch: changes take effect after the game restarts."),
         }) : null);
       }
       paintRun();
@@ -305,23 +307,23 @@ export default {
       const wiredSlot = h("div", { class: "ctl-wired" });
       const wordsSlot = h("div");
       const summary = ui.card({
-        title: "Что получит игра при запуске", icon: "terminal",
-        subtitle: "Переменные рантайма, которые отличаются от его значений по умолчанию",
+        title: t("What the game gets at launch"), icon: "terminal",
+        subtitle: t("Runtime variables that differ from its defaults"),
       }, wiredSlot, wordsSlot);
       watch((s) => {
         wordsSlot.replaceChildren(s.more_text.length
-          ? h("ul", { class: "ctl-words", "aria-label": "Переменные для запуска" },
+          ? h("ul", { class: "ctl-words", "aria-label": t("Launch variables") },
             s.more_text.map((word) => h("li", { class: "mono selectable" }, word)))
-          : h("p", { class: "muted" }, "Всё как в рантайме по умолчанию: игре ничего передавать не нужно."));
+          : h("p", { class: "muted" }, t("Everything is at the runtime defaults: nothing needs to be passed to the game.")));
         const w = s.wired;
         let note = null;
         if (w && w.known && w.ok && s.more_text.length) {
-          note = { tone: "ok", icon: "check-circle", text: "Команда запуска передаёт эти настройки игре (-MoreText)." };
+          note = { tone: "ok", icon: "check-circle", text: t("The launch command passes these settings to the game (-MoreText).") };
         } else if (w && w.known && !w.ok) {
           note = { tone: "warn", icon: "alert",
-            text: `${w.reason} Не хватает: ${fmt.list(w.missing)}.` };
+            text: t`${w.reason} Missing: ${fmt.list(w.missing)}.` };
         } else if (w && !w.known) {
-          note = { tone: null, icon: "info", text: `Команду запуска сейчас не проверить: ${w.reason}` };
+          note = { tone: null, icon: "info", text: t`The launch command cannot be checked now: ${w.reason}` };
         }
         put(wiredSlot, note ? h("p", { class: "ctl-note", "data-tone": note.tone },
           ui.icon(note.icon), h("span", {}, note.text)) : null);
@@ -331,19 +333,19 @@ export default {
 
       const route = ctx.route();
       const tabsEl = ui.tabs({
-        ariaLabel: "Разделы управления",
+        ariaLabel: t("Control sections"),
         value: TAB_IDS.includes(route[0]) ? route[0] : "mouse",
         onChange: (id) => {
           ctx.setRoute([id]);
           onTab(id);
         },
         items: [
-          { id: "mouse", label: "Мышь", icon: "mouse", render: (panel) => mouseTab(panel) },
-          { id: "foot", label: "Клавиатура: пешком", icon: "walk", render: (panel) => keyboardTab(panel, "foot") },
-          { id: "vehicle", label: "Клавиатура: транспорт", icon: "car",
+          { id: "mouse", label: t("Mouse"), icon: "mouse", render: (panel) => mouseTab(panel) },
+          { id: "foot", label: t("Keyboard: on foot"), icon: "walk", render: (panel) => keyboardTab(panel, "foot") },
+          { id: "vehicle", label: t("Keyboard: vehicles"), icon: "car",
             render: (panel) => keyboardTab(panel, "vehicle") },
-          { id: "gamepad", label: "Геймпад", icon: "gamepad", render: (panel) => gamepadTab(panel) },
-          { id: "prompts", label: "Подсказки кнопок", icon: "eye", render: (panel) => promptsTab(panel) },
+          { id: "gamepad", label: t("Gamepad"), icon: "gamepad", render: (panel) => gamepadTab(panel) },
+          { id: "prompts", label: t("Button prompts"), icon: "eye", render: (panel) => promptsTab(panel) },
         ],
       });
       ctx.on("route", (data) => {
@@ -371,11 +373,11 @@ export default {
 
         const lookToggle = optionToggle("mouse_look");
         const lookField = ui.field({
-          label: "Обзор мышью",
-          hint: "Щелчок левой кнопкой в окне игры забирает мышь (этот щелчок не стреляет), Esc отдаёт её обратно. "
-            + "Выключено: мышь не поворачивает камеру (остаются I, J, K, L и геймпад), а её кнопки работают "
-            + "всегда, пока окно игры в фокусе.",
-          control: withReset(lookToggle, "mouse_look", "вкл."),
+          label: t("Mouse look"),
+          hint: t("A left click in the game window captures the mouse (that click does not shoot), Esc releases it. ")
+            + t("Off: the mouse does not turn the camera (I, J, K, L and the gamepad remain), and its buttons work ")
+            + t("whenever the game window has focus."),
+          control: withReset(lookToggle, "mouse_look", t("on")),
         });
 
         const sensSlider = optionSlider("mouse_sensitivity", {
@@ -388,16 +390,16 @@ export default {
           },
         });
         const sensField = ui.field({
-          label: "Чувствительность", control: withReset(sensSlider, "mouse_sensitivity", "1"),
+          label: t("Sensitivity"), control: withReset(sensSlider, "mouse_sensitivity", "1"),
         });
         function paintSensHint(sens) {
-          sensField.setHint(`Стик отклоняется до упора при ${fmt.int(look.full_speed / sens)} пикселях курсора `
-            + "в секунду. По умолчанию 1.");
+          sensField.setHint(t`The stick is fully deflected at ${fmt.int(look.full_speed / sens)} cursor pixels `
+            + t("per second. Default 1."));
         }
 
         const invertField = ui.field({
-          label: "Инверсия по вертикали", hint: "Мышь от себя — камера вниз.",
-          control: withReset(optionToggle("mouse_invert_y"), "mouse_invert_y", "выкл."),
+          label: t("Invert vertical"), hint: t("Mouse away from you — camera down."),
+          control: withReset(optionToggle("mouse_invert_y"), "mouse_invert_y", t("off")),
         });
 
         const curveSlider = optionSlider("mouse_curve", {
@@ -408,9 +410,9 @@ export default {
           },
         });
         const curveField = ui.field({
-          label: "Кривая отклика",
-          hint: "Меньше 1 — медленные движения поворачивают сильнее; больше 1 — точнее на малых скоростях. "
-            + "По умолчанию 0,6.",
+          label: t("Response curve"),
+          hint: t("Below 1 — slow movements turn more; above 1 — more precise at low speeds. ")
+            + t("Default 0.6."),
           control: withReset(curveSlider, "mouse_curve", "0,6"),
         });
 
@@ -422,19 +424,19 @@ export default {
           },
         });
         const deadField = ui.field({
-          label: "Начальное отклонение стика",
-          hint: "Самое малое движение мыши сразу даёт стику это отклонение, чтобы пройти мёртвую зону самой игры. "
-            + "По умолчанию 0,24.",
-          badges: [ui.badge("не измерено", "warn")],
+          label: t("Initial stick deflection"),
+          hint: t("The smallest mouse movement immediately gives the stick this deflection, to get past the game's own dead zone. ")
+            + t("Default 0.24."),
+          badges: [ui.badge(t("not measured"), "warn")],
           control: withReset(deadSlider, "mouse_deadzone", "0,24"),
         });
 
-        const settingsCard = ui.card({ title: "Обзор мышью", icon: "mouse",
-          subtitle: "Движение мыши становится правым стиком: игра сама мышь не читает" },
+        const settingsCard = ui.card({ title: t("Mouse look"), icon: "mouse",
+          subtitle: t("Mouse movement becomes the right stick: the game itself does not read the mouse") },
         lookField, sensField, invertField, curveField, deadField);
 
         const chart = ui.chart({
-          height: "14rem", unit: "", yMin: 0, yMax: 1, xMin: 0, label: "Отклик мыши",
+          height: "14rem", unit: "", yMin: 0, yMax: 1, xMin: 0, label: t("Mouse response"),
           formatX: (v) => fmt.int(v), formatY: (v) => fmt.share(v), series: [],
         });
         cleanups.push(() => chart.destroy());
@@ -459,14 +461,14 @@ export default {
           chart.update({
             xMax,
             series: [
-              { name: "Сейчас", color: "accent", points: points(live) },
-              { name: "По умолчанию", color: "text-3", fill: false, width: 1.5, points: points(defaults) },
+              { name: t("Now"), color: "accent", points: points(live) },
+              { name: t("Default"), color: "text-3", fill: false, width: 1.5, points: points(defaults) },
             ],
           });
           facts.replaceChildren(ui.kv([
-            ["Стик до упора", `от ${fmt.int(full)} пкс/с`],
-            ["Стик в покое", `медленнее ${fmt.num(look.least_push * full, 1)} пкс/с`],
-            ["Самое малое движение", fmt.share(live.deadzone)],
+            [t("Stick fully deflected"), t`from ${fmt.int(full)} px/s`],
+            [t("Stick at rest"), t`slower than ${fmt.num(look.least_push * full, 1)} px/s`],
+            [t("Smallest movement"), fmt.share(live.deadzone)],
           ]));
         }
         // (After the chart exists: the watcher runs at once.)
@@ -478,15 +480,15 @@ export default {
             slider.setDisabled(off);
             field.setDisabled(off);
           }
-          sensField.setNote(off ? { text: "Действует только при обзоре мышью.", tone: null, icon: "info" } : null);
+          sensField.setNote(off ? { text: t("Only applies with mouse look."), tone: null, icon: "info" } : null);
           paintCurve();
         });
-        const curveCard = ui.card({ title: "Отклик", icon: "activity",
-          subtitle: "Скорость курсора за последние 40 мс → отклонение правого стика, по формуле рантайма" },
+        const curveCard = ui.card({ title: t("Response"), icon: "activity",
+          subtitle: t("Cursor speed over the last 40 ms → right stick deflection, by the runtime's formula") },
         chart, facts,
-        h("p", { class: "ctl-small" }, "Рантайм считает движение курсора, поэтому скорость указателя Windows и "
-          + "«Повышенная точность установки указателя» тоже влияют. Ползунки меняют кривую сразу; в игру "
-          + "она попадёт при следующем запуске."));
+        h("p", { class: "ctl-small" }, t("The runtime counts cursor movement, so the Windows pointer speed and ")
+          + t("\"Enhance pointer precision\" also matter. The sliders change the curve at once; it reaches the game ")
+          + t("on its next launch.")));
 
         panel.append(ui.grid({ min: "26rem" }, settingsCard, curveCard));
       }
@@ -500,19 +502,19 @@ export default {
       function keyboardTab(panel, context) {
         const other = context === "foot" ? "vehicle" : "foot";
         panel.append(ui.banner({
-          kind: "info", title: "Одна клавиша — два действия",
-          text: "У клавиши одно значение пешком и другое в транспорте (W — идти и газ). Переназначая клавишу, вы "
-            + "переносите оба: второе видно в соседней вкладке. Действует со следующего запуска; переназначение "
-            + `понимают сборки рантайма с ${fmt.day(`${schema.remap_since}T12:00:00`)} года. Подсказки на экране `
-            + "показывают клавиши по умолчанию: игра о переназначении не знает. Геймпад это не меняет, а Alt+Tab, "
-            + "Alt+Enter, Alt+Пробел и Alt+Esc остаются сочетаниями Windows.",
+          kind: "info", title: t("One key — two actions"),
+          text: t("A key has one meaning on foot and another in vehicles (W — walk and throttle). When you remap a key, you ")
+            + t("move both: the second is visible in the next tab. Takes effect from the next launch; remapping is ")
+            + t`understood by runtime builds from ${fmt.day(`${schema.remap_since}T12:00:00`)}. On-screen prompts `
+            + t("show the default keys: the game does not know about the remapping. The gamepad does not change this, and Alt+Tab, ")
+            + t("Alt+Enter, Alt+Space and Alt+Esc remain Windows shortcuts."),
         }));
 
         panel.append(context === "foot" ? layoutCard() : switchCard());
 
         let query = "";
         const search = ui.input({
-          placeholder: "Найти действие или клавишу", icon: "search", ariaLabel: "Поиск по действиям и клавишам",
+          placeholder: t("Find an action or key"), icon: "search", ariaLabel: t("Search actions and keys"),
           onInput: (text) => {
             query = text.trim().toLowerCase();
             paint();
@@ -520,24 +522,24 @@ export default {
         });
         search.classList.add("ctl-search");
         const resetAll = ui.button({
-          label: "Вернуть все клавиши", icon: "undo", kind: "ghost", size: "s",
+          label: t("Restore all keys"), icon: "undo", kind: "ghost", size: "s",
           onClick: async () => {
             const sure = await ctx.confirm({
-              title: "Вернуть все клавиши на места?",
-              text: "Список переназначений очистится: каждая клавиша снова будет делать то, что в раскладке по "
-                + "умолчанию. Мышь и другие настройки не изменятся.",
-              danger: true, confirmLabel: "Вернуть",
+              title: t("Put all keys back?"),
+              text: t("The remap list will be cleared: every key will again do what it does in the default ")
+                + t("layout. The mouse and other settings will not change."),
+              danger: true, confirmLabel: t("Restore"),
             });
             if (sure) {
               await post("/api/controls/reset", { what: "keys", confirm: true });
-              ctx.toast("Все клавиши на своих местах", "ok");
+              ctx.toast(t("All keys are in place"), "ok");
             }
           },
         });
         const groupsHost = h("div", { class: "ctl-groups" });
         panel.append(ui.card({
-          title: context === "foot" ? "Клавиши пешком" : "Клавиши в транспорте", icon: CONTEXT_ICON[context],
-          subtitle: "Слева — что делает клавиша здесь, под ним — во второй таблице",
+          title: context === "foot" ? t("On-foot keys") : t("Vehicle keys"), icon: CONTEXT_ICON[context],
+          subtitle: t("Left — what the key does here, below it — in the second table"),
           actions: [search, resetAll],
         }, groupsHost));
         panel.append(remapCard());
@@ -554,9 +556,9 @@ export default {
         }
 
         const columns = [
-          { key: "does", label: "Действие", render: (row) => actionCell(row, context, other) },
-          { key: "keys", label: "Клавиша", width: "8.5rem", render: (row) => keysCell(row) },
-          { key: "pad", label: "Геймпад", width: "8rem", render: (row) => padCell(row, context) },
+          { key: "does", label: t("Action"), render: (row) => actionCell(row, context, other) },
+          { key: "keys", label: t("Key"), width: "8.5rem", render: (row) => keysCell(row) },
+          { key: "pad", label: t("Gamepad"), width: "8rem", render: (row) => padCell(row, context) },
           { key: "act", label: "", align: "right", nowrap: true, width: "1%", render: (row) => rowActions(row, context) },
         ];
 
@@ -583,8 +585,8 @@ export default {
               ui.table({ columns, rows: list, dense: true, caption: categoryLabel.get(id) })));
           }
           groupsHost.replaceChildren(...(parts.length ? parts : [ui.emptyState({
-            compact: true, icon: "search", title: "Ничего не нашлось",
-            text: "Попробуйте другое слово или название клавиши.",
+            compact: true, icon: "search", title: t("Nothing found"),
+            text: t("Try another word or key name."),
           })]));
           if (focused) {
             const again = groupsHost.querySelector(`[data-ctl-focus="${CSS.escape(focused)}"]`);
@@ -600,7 +602,7 @@ export default {
         return h("div", { class: "ctl-act" },
           h("div", { class: "ctl-act__name" }, row[context].does),
           h("div", { class: "ctl-act__other" }, ui.icon(CONTEXT_ICON[other]),
-            h("span", {}, `${CONTEXT_WORD[other]}: ${row[other] ? row[other].does : "ничего"}`)),
+            h("span", {}, `${CONTEXT_WORD[other]}: ${row[other] ? row[other].does : t("nothing")}`)),
           row.note ? h("div", { class: "ctl-act__note" }, row.note) : null);
       }
 
@@ -608,40 +610,40 @@ export default {
         const keys = state.bindings[row.key] || [];
         const moved = !isDefaultBinding(row);
         return h("div", { class: ["ctl-keys", moved && "is-changed"] },
-          h("div", { class: "ctl-keys__caps" }, keys.length ? keys.map((k) => cap(k)) : ui.badge("нет клавиши", "warn")),
-          moved ? h("div", { class: "ctl-keys__default" }, `по умолчанию: ${capText(row.key)}`) : null);
+          h("div", { class: "ctl-keys__caps" }, keys.length ? keys.map((k) => cap(k)) : ui.badge(t("no key"), "warn")),
+          moved ? h("div", { class: "ctl-keys__default" }, t`default: ${capText(row.key)}`) : null);
       }
 
       function padCell(row, context) {
         const same = row[context].same_as || [];
         return h("div", { class: "ctl-padcell" },
           h("span", { class: "ctl-padcell__button" }, row[context].button),
-          same.length ? h("span", { class: "ctl-padcell__same" }, `та же, что у ${same.map(capText).join(", ")}`)
+          same.length ? h("span", { class: "ctl-padcell__same" }, t`same as ${same.map(capText).join(", ")}`)
             : null);
       }
 
       function rowActions(row, context) {
         const does = row[context].does;
         const rebind = ui.button({
-          label: "Переназначить", icon: "edit", size: "s",
+          label: t("Remap"), icon: "edit", size: "s",
           onClick: () => rebindFlow(row, context, { also: false }),
         });
         rebind.dataset.ctlFocus = `rebind-${row.key}`;
-        rebind.setAttribute("aria-label", `Переназначить: ${does}`);
+        rebind.setAttribute("aria-label", t`Remap: ${does}`);
         const add = ui.iconButton({
-          icon: "plus", size: "s", label: `Ещё одна клавиша для действия «${does}»`,
+          icon: "plus", size: "s", label: t`One more key for the action "${does}"`,
           onClick: () => rebindFlow(row, context, { also: true }),
         });
         add.dataset.ctlFocus = `add-${row.key}`;
         const back = ui.iconButton({
-          icon: "undo", size: "s", label: `Вернуть клавишу по умолчанию (${capText(row.key)})`,
+          icon: "undo", size: "s", label: t`Restore default key (${capText(row.key)})`,
           disabled: isDefaultBinding(row),
           onClick: async () => {
             const next = await post("/api/controls/reset", { what: "action", action: row.key });
             const changes = (next.result && next.result.changes) || [];
             ctx.toast(changes.length > 2
-              ? `Клавиша ${capText(row.key)} на месте; заодно вернулись ${fmt.count(changes.length - 1, "клавиша", "клавиши", "клавиш")}`
-              : `Клавиша ${capText(row.key)} снова на месте`, "ok");
+              ? t`Key ${capText(row.key)} is back; ${fmt.count(changes.length - 1, ...pl("key|keys"))} came back with it`
+              : t`Key ${capText(row.key)} is back in place`, "ok");
           },
         });
         back.dataset.ctlFocus = `back-${row.key}`;
@@ -650,43 +652,43 @@ export default {
 
       function layoutCard() {
         const seg = optionSegmented("kbm_layout", [
-          { value: "gta", label: "Как в GTA V", title: "Две таблицы: пешком и в транспорте" },
-          { value: "classic", label: "Классическая", title: "Одна таблица на всё, как в прежних сборках" },
-        ], "Раскладка клавиатуры");
+          { value: "gta", label: t("Like GTA V"), title: t("Two tables: on foot and in vehicles") },
+          { value: "classic", label: t("Classic"), title: t("One table for everything, as in earlier builds") },
+        ], t("Keyboard layout"));
         const field = ui.field({
-          label: "Раскладка",
-          hint: "«Как в GTA V»: две таблицы, пешком и в транспорте, рантайм сам понимает, где игрок. "
-            + "«Классическая» — прежняя раскладка рантайма: одна таблица на всё, W A S D и I J K L — стики, Z и V — "
-            + "курки, Q и E — бамперы.",
-          control: withReset(seg, "kbm_layout", "как в GTA V"),
+          label: t("Layout"),
+          hint: t("\"Like GTA V\": two tables, on foot and in vehicles; the runtime itself knows where the player is. ")
+            + t("\"Classic\" is the runtime's earlier layout: one table for everything, W A S D and I J K L are the sticks, Z and V are the ")
+            + t("triggers, Q and E are the bumpers."),
+          control: withReset(seg, "kbm_layout", t("like GTA V")),
         });
         watch((s) => field.setNote(s.layout === "classic" && s.remap.pairs.length ? {
-          tone: "warn", text: "Список переназначений остаётся прежним, но в классической таблице те же клавиши значат "
-            + "другое. Проверьте таблицу ниже.",
+          tone: "warn", text: t("The remap list stays the same, but in the classic table the same keys mean ")
+            + t("something else. Check the table below."),
         } : null));
-        return ui.card({ title: "Раскладка", icon: "keyboard" }, field);
+        return ui.card({ title: t("Layout"), icon: "keyboard" }, field);
       }
 
       function switchCard() {
         const seg = optionSegmented("kbm_drive", [
-          { value: "auto", label: "Авто" }, { value: "on", label: "Всегда" }, { value: "off", label: "Никогда" },
-        ], "Таблица транспорта");
+          { value: "auto", label: t("Auto") }, { value: "on", label: t("Always") }, { value: "off", label: t("Never") },
+        ], t("Vehicle table"));
         const driveField = ui.field({
-          label: "Когда клавиши — транспортные",
-          hint: "«Авто»: рантайм читает из игры, сидит ли игрок в транспорте; если прочитать не удаётся, "
-            + "транспортные клавиши включает Caps Lock. «Всегда» и «Никогда» — для проверки: игра не читается, "
-            + "Caps Lock не работает.",
-          control: withReset(seg, "kbm_drive", "авто"),
+          label: t("When the keys are vehicle keys"),
+          hint: t("\"Auto\": the runtime reads from the game whether the player is in a vehicle; if it cannot read it, ")
+            + t("Caps Lock turns on the vehicle keys. \"Always\" and \"Never\" are for testing: the game is not read, ")
+            + t("Caps Lock does not work."),
+          control: withReset(seg, "kbm_drive", t("auto")),
         });
         const settle = optionSlider("kbm_settle_ms", {
-          min: 0, max: 3000, step: 50, format: (v) => `${fmt.int(v)} мс`,
+          min: 0, max: 3000, step: 50, format: (v) => t`${fmt.int(v)} ms`,
         });
         const settleField = ui.field({
-          label: "Пауза при смене таблицы",
-          hint: "Сколько после посадки или выхода молчат клавиши, которые меняют смысл (W, S, кнопки мыши, Shift, "
-            + "Ctrl, Q, E, X, H): удержанный выстрел не станет газом. Удержанная клавиша в любом случае ждёт, пока "
-            + "её отпустят и нажмут снова. По умолчанию 400 мс.",
-          control: withReset(settle, "kbm_settle_ms", "400 мс"),
+          label: t("Pause when the table changes"),
+          hint: t("How long after getting in or out the keys that change meaning stay silent (W, S, mouse buttons, Shift, ")
+            + t("Ctrl, Q, E, X, H): a held shot will not become throttle. A held key waits in any case until ")
+            + t("it is released and pressed again. Default 400 ms."),
+          control: withReset(settle, "kbm_settle_ms", t("400 ms")),
         });
         watch((s) => {
           const classic = s.layout === "classic";
@@ -694,10 +696,10 @@ export default {
           settle.setDisabled(classic);
           driveField.setDisabled(classic);
           settleField.setDisabled(classic);
-          driveField.setNote(classic ? { text: "В классической раскладке таблица одна: не действует.", icon: "info" }
+          driveField.setNote(classic ? { text: t("In the classic layout there is one table: no effect."), icon: "info" }
             : null);
         });
-        return ui.card({ title: "Переход между таблицами", icon: "swap" }, driveField, settleField);
+        return ui.card({ title: t("Switching between tables"), icon: "swap" }, driveField, settleField);
       }
 
       function remapCard() {
@@ -705,49 +707,49 @@ export default {
         const flags = h("div", { class: "ctl-flags" });
         const notes = h("div", { class: "ctl-notes" });
         const table = ui.table({
-          dense: true, caption: "Пары переназначения",
+          dense: true, caption: t("Remap pairs"),
           columns: [
-            { key: "from", label: "Нажатая клавиша", render: (p) => cap(p.from) },
-            { key: "to", label: "Считается как", render: (p) => (p.to === "None" ? ui.badge("ничего") : cap(p.to)) },
-            { key: "means", label: "Что делает", render: (p) => h("span", { class: "muted" }, meaningsOf(p.to)) },
+            { key: "from", label: t("Pressed key"), render: (p) => cap(p.from) },
+            { key: "to", label: t("Counts as"), render: (p) => (p.to === "None" ? ui.badge(t("nothing")) : cap(p.to)) },
+            { key: "means", label: t("What it does"), render: (p) => h("span", { class: "muted" }, meaningsOf(p.to)) },
             { key: "x", label: "", align: "right", width: "1%", render: (p) => ui.iconButton({
-              icon: "x", size: "s", label: `Убрать пару ${p.from}:${p.to}`, onClick: () => removePair(p),
+              icon: "x", size: "s", label: t`Remove pair ${p.from}:${p.to}`, onClick: () => removePair(p),
             }) },
           ],
           rows: [],
-          empty: ui.emptyState({ compact: true, icon: "keyboard", title: "Все клавиши на своих местах",
-            text: "Переназначьте действие в таблице выше — здесь появятся пары, которые уйдут в рантайм." }),
+          empty: ui.emptyState({ compact: true, icon: "keyboard", title: t("All keys are in place"),
+            text: t("Remap an action in the table above — the pairs that go to the runtime will appear here.") }),
         });
         const copy = ui.iconButton({
-          icon: "copy", label: "Скопировать список",
+          icon: "copy", label: t("Copy list"),
           onClick: async () => {
             try {
               await navigator.clipboard.writeText(state.remap.text);
-              ctx.toast("Список скопирован", "ok");
+              ctx.toast(t("List copied"), "ok");
             } catch (err) {
-              ctx.toast(`Не удалось скопировать: ${err.message || err}`, "bad");
+              ctx.toast(t`Could not copy: ${err.message || err}`, "bad");
             }
           },
         });
         const paste = ui.input({
-          placeholder: "Например: X:Space,Space:None", mono: true, block: true, maxLength: 4000,
-          ariaLabel: "Список переназначений текстом", onEnter: (text) => applyText(text).catch(ui.report),
+          placeholder: t("For example: X:Space,Space:None"), mono: true, block: true, maxLength: 4000,
+          ariaLabel: t("Remap list as text"), onEnter: (text) => applyText(text).catch(ui.report),
         });
-        const pasteButton = ui.button({ label: "Проверить и применить", icon: "check",
+        const pasteButton = ui.button({ label: t("Check and apply"), icon: "check",
           onClick: () => applyText(paste.getValue()) });
         watch((s) => {
-          textEl.textContent = s.remap.text || "пусто";
+          textEl.textContent = s.remap.text || t("empty");
           textEl.classList.toggle("is-empty", !s.remap.text);
           copy.setDisabled(!s.remap.text);
           table.setRows(s.remap.pairs);
           const chips = [];
           for (const [a, b] of s.remap.swaps) {
             chips.push(ui.chip({ label: `${capText(a)} ⇄ ${capText(b)}`, icon: "swap", tone: "info",
-              title: `${keyLabel(a)} и ${keyLabel(b)} поменялись местами` }));
+              title: t`${keyLabel(a)} and ${keyLabel(b)} swapped places` }));
           }
           for (const item of s.remap.shared) {
-            chips.push(ui.chip({ label: `${item.keys.map(capText).join(" и ")}: ${meaningsOf(item.action)}`,
-              icon: "layers", tone: "warn", title: "Несколько клавиш делают одно и то же: так можно, просто имейте в виду" }));
+            chips.push(ui.chip({ label: `${item.keys.map(capText).join(t(" and "))}: ${meaningsOf(item.action)}`,
+              icon: "layers", tone: "warn", title: t("Several keys do the same thing: that is allowed, just keep it in mind") }));
           }
           flags.replaceChildren(...chips);
           flags.hidden = !chips.length;
@@ -755,21 +757,21 @@ export default {
             ui.icon("alert"), h("span", {}, text))));
         });
         return ui.card({
-          title: "Список переназначений", icon: "list",
-          subtitle: "LEONIDA_KBM_REMAP — в таком виде переназначение уходит в рантайм",
+          title: t("Remap list"), icon: "list",
+          subtitle: t("LEONIDA_KBM_REMAP — the remapping goes to the runtime in this form"),
           actions: copy,
         }, textEl, flags, notes, table, ui.field({
-          label: "Вставить список", stack: true,
-          hint: "Пары «клавиша:как какая» через запятую, None — «ничего». Заменит весь текущий список; перед "
-            + "сохранением покажем, что изменится.",
+          label: t("Paste list"), stack: true,
+          hint: t("Pairs \"key:as which\" separated by commas, None means \"nothing\". Replaces the whole current list; before ")
+            + t("saving we will show what changes."),
           control: h("div", { class: "ctl-paste" }, paste, pasteButton),
         }));
       }
 
       function changeItems(result) {
-        const items = result.changes.map((c) => `${capText(c.key)}: было «${c.before_text}», станет «${c.after_text}»`);
+        const items = result.changes.map((c) => t`${capText(c.key)}: was "${c.before_text}", becomes "${c.after_text}"`);
         for (const lost of result.lost) {
-          items.push(`Без клавиши останется: ${lost.text}`);
+          items.push(t`Left without a key: ${lost.text}`);
         }
         return items;
       }
@@ -778,13 +780,13 @@ export default {
         const pairs = state.remap.pairs.filter((p) => p.from !== pair.from);
         const check = await post("/api/controls/remap", { pairs, dry_run: true });
         const sure = await ctx.confirm({
-          title: `Убрать пару ${pair.from}:${pair.to}?`,
-          text: `${keyLabel(pair.from)} снова будет сама собой.`,
-          items: changeItems(check.result), confirmLabel: "Убрать",
+          title: t`Remove pair ${pair.from}:${pair.to}?`,
+          text: t`${keyLabel(pair.from)} will be itself again.`,
+          items: changeItems(check.result), confirmLabel: t("Remove"),
         });
         if (sure) {
           await post("/api/controls/remap", { pairs });
-          ctx.toast("Пара убрана", "ok");
+          ctx.toast(t("Pair removed"), "ok");
         }
       }
 
@@ -792,17 +794,17 @@ export default {
         const check = await post("/api/controls/remap", { text: String(text || ""), dry_run: true });
         const items = changeItems(check.result);
         if (!items.length) {
-          ctx.toast("Этот список ничего не меняет", "info");
+          ctx.toast(t("This list changes nothing"), "info");
           return;
         }
         const sure = await ctx.confirm({
-          title: "Применить этот список?",
-          text: check.result.warnings.length ? check.result.warnings.join("\n\n") : "Вот что изменится:",
-          items, confirmLabel: "Применить",
+          title: t("Apply this list?"),
+          text: check.result.warnings.length ? check.result.warnings.join("\n\n") : t("This is what will change:"),
+          items, confirmLabel: t("Apply"),
         });
         if (sure) {
           await post("/api/controls/remap", { text: String(text || "") });
-          ctx.toast("Список переназначений сохранён", "ok");
+          ctx.toast(t("Remap list saved"), "ok");
         }
       }
 
@@ -812,7 +814,7 @@ export default {
         const does = row[context].does;
         const current = () => state.bindings[row.key] || [];
         const dialog = ui.modal({
-          title: also ? `Ещё одна клавиша: ${does}` : `Переназначить: ${does}`,
+          title: also ? t`One more key: ${does}` : t`Remap: ${does}`,
           icon: "keyboard", size: "l", body: [], class: "page-controls-dialog",
         });
         openDialog = dialog;
@@ -831,9 +833,9 @@ export default {
         window.addEventListener("auxclick", guard, true);
 
         const both = h("p", { class: "ctl-both" },
-          h("span", {}, `${CONTEXT_WORD.foot}: `), h("strong", {}, row.foot ? row.foot.does : "ничего"),
+          h("span", {}, `${CONTEXT_WORD.foot}: `), h("strong", {}, row.foot ? row.foot.does : t("nothing")),
           h("span", {}, `; ${CONTEXT_WORD.vehicle.toLowerCase()}: `),
-          h("strong", {}, row.vehicle ? row.vehicle.does : "ничего"), h("span", {}, "."));
+          h("strong", {}, row.vehicle ? row.vehicle.does : t("nothing")), h("span", {}, "."));
 
         function captureStage(message) {
           detach();
@@ -841,12 +843,12 @@ export default {
           const status = h("p", { class: "ctl-capture__msg", role: "status", "aria-live": "polite" }, message || "");
           const pad = h("div", {
             class: "ctl-capture__pad", tabindex: "0", role: "button",
-            "aria-label": "Нажмите клавишу или кнопку мыши; Esc — отмена, Shift+Tab — к списку клавиш",
+            "aria-label": t("Press a key or mouse button; Esc cancels, Shift+Tab goes to the key list"),
           },
           h("div", { class: "ctl-capture__icons", "aria-hidden": "true" }, ui.icon("keyboard"), ui.icon("mouse")),
-          h("div", { class: "ctl-capture__big" }, "Нажмите клавишу"),
+          h("div", { class: "ctl-capture__big" }, t("Press a key")),
           h("div", { class: "ctl-capture__small" },
-            "или щёлкните здесь нужной кнопкой мыши · Esc — отмена · Shift+Tab — к списку"));
+            t("or click here with the mouse button you want · Esc cancels · Shift+Tab goes to the list")));
           let pending = null;
           const onKeyDown = (event) => {
             if (event.code === "Escape" || event.key === "Escape") {
@@ -872,8 +874,8 @@ export default {
             if (name) {
               choose(name);
             } else {
-              status.textContent = `Эту клавишу (${event.code || event.key || "без имени"}) рантайм не различает. `
-                + "Выберите другую или возьмите из списка.";
+              status.textContent = t`The runtime does not distinguish this key (${event.code || event.key || t("unnamed")}). `
+                + t("Choose another one or pick from the list.");
             }
           };
           const onKeyUp = (event) => {
@@ -905,7 +907,7 @@ export default {
           };
 
           const list = ui.select({
-            placeholder: "Выберите клавишу", block: true, ariaLabel: "Клавиша из списка",
+            placeholder: t("Choose a key"), block: true, ariaLabel: t("Key from the list"),
             options: schema.keys.map((k) => ({
               value: k.name,
               label: k.ru ? `${k.cap} (${k.ru})` : (k.cap === k.label ? k.label : `${k.cap} — ${k.label}`),
@@ -915,18 +917,18 @@ export default {
           });
 
           dialog.body.replaceChildren(
-            h("div", { class: "ctl-now" }, h("span", { class: "muted" }, also ? "Сейчас на клавишах:" : "Сейчас:"),
-              keys.length ? keys.map((k) => cap(k)) : ui.badge("нет клавиши", "warn")),
+            h("div", { class: "ctl-now" }, h("span", { class: "muted" }, also ? t("Now on the keys:") : t("Now:")),
+              keys.length ? keys.map((k) => cap(k)) : ui.badge(t("no key"), "warn")),
             both, pad, status,
-            ui.field({ label: "Или выберите из списка", hint: "Для Esc, F11 и клавиш, которые перехватывает Windows.",
+            ui.field({ label: t("Or choose from the list"), hint: t("For Esc, F11 and keys that Windows intercepts."),
               control: list, stack: true }));
           put(footer,
             also || !keys.length ? null : ui.button({
-              label: "Оставить без клавиши", icon: "x", kind: "danger",
+              label: t("Leave without a key"), icon: "x", kind: "danger",
               onClick: () => previewStage(null),
             }),
             h("span", { class: "grow" }),
-            ui.button({ label: "Отмена", kind: "ghost", onClick: () => dialog.close(undefined) }));
+            ui.button({ label: t("Cancel", 1), kind: "ghost", onClick: () => dialog.close(undefined) }));
           requestAnimationFrame(() => pad.focus());
         }
 
@@ -937,7 +939,7 @@ export default {
         async function previewStage(name) {
           detach();
           detach = () => {};
-          dialog.body.replaceChildren(ui.spinner({ label: "Считаем, что изменится…" }));
+          dialog.body.replaceChildren(ui.spinner({ label: t("Working out what changes…") }));
           footer.replaceChildren();
           const payload = name === null
             ? { action: row.key, dry_run: true }
@@ -952,23 +954,23 @@ export default {
           const result = check.result;
           const parts = [];
           parts.push(h("div", { class: "ctl-chosen" },
-            name === null ? ui.badge("без клавиши", "warn") : cap(name, { big: true }),
+            name === null ? ui.badge(t("no key", 1), "warn") : cap(name, { big: true }),
             ui.icon("arrow-right"), h("span", { class: "ctl-chosen__does" }, does)));
           if (!result.changes.length) {
-            parts.push(ui.banner({ kind: "info", title: "Ничего не меняется",
-              text: "Эта клавиша уже делает это действие." }));
+            parts.push(ui.banner({ kind: "info", title: t("Nothing changes"),
+              text: t("This key already does this action.") }));
           } else {
             parts.push(h("p", { class: "muted" }, result.changes.length > 1
-              ? "Изменится вот что (переназначение — это таблица клавиш, поэтому меняется и соседняя):"
-              : "Изменится вот что:"));
+              ? t("This is what changes (a remap is a key table, so the neighbouring one changes too):")
+              : t("This is what changes:")));
             parts.push(h("ul", { class: "ctl-changes" }, result.changes.map((c) => h("li", { class: "ctl-change" },
               cap(c.key),
               h("div", {},
-                h("div", { class: "ctl-change__was" }, `было: ${c.before_text}`),
-                h("div", { class: "ctl-change__now" }, `станет: ${c.after_text}`))))));
+                h("div", { class: "ctl-change__was" }, t`was: ${c.before_text}`),
+                h("div", { class: "ctl-change__now" }, t`becomes: ${c.after_text}`))))));
           }
           for (const lost of result.lost) {
-            parts.push(ui.banner({ kind: "warn", title: "Останется без клавиши", text: lost.text }));
+            parts.push(ui.banner({ kind: "warn", title: t("Will be left without a key"), text: lost.text }));
           }
           if (result.warnings.length) {
             parts.push(h("div", { class: "ctl-notes" }, result.warnings.map((text) => h("p", {
@@ -976,19 +978,19 @@ export default {
           }
           dialog.body.replaceChildren(...parts);
           const save = ui.button({
-            label: "Сохранить", icon: "check", kind: "primary", disabled: !result.changes.length,
+            label: t("Save"), icon: "check", kind: "primary", disabled: !result.changes.length,
             onClick: async () => {
               const final = { ...payload };
               delete final.dry_run;
               await post(name === null ? "/api/controls/unbind" : "/api/controls/bind", final);
-              ctx.toast(name === null ? `«${does}» теперь без клавиши` : `«${does}» — ${capText(name)}`, "ok");
+              ctx.toast(name === null ? t`"${does}" now has no key` : `«${does}» — ${capText(name)}`, "ok");
               dialog.close(true);
             },
           });
           footer.replaceChildren(
-            ui.button({ label: "Другая клавиша", icon: "arrow-left", kind: "ghost", onClick: () => captureStage() }),
+            ui.button({ label: t("Another key"), icon: "arrow-left", kind: "ghost", onClick: () => captureStage() }),
             h("span", { class: "grow" }),
-            ui.button({ label: "Отмена", kind: "ghost", onClick: () => dialog.close(undefined) }),
+            ui.button({ label: t("Cancel", 1), kind: "ghost", onClick: () => dialog.close(undefined) }),
             save);
           requestAnimationFrame(() => save.focus());
         }
@@ -1028,18 +1030,18 @@ export default {
             }
             sony.lastChild.textContent = d.sony;
             if (!d.available) {
-              slots.replaceChildren(ui.emptyState({ compact: true, icon: "gamepad", title: "XInput недоступен",
+              slots.replaceChildren(ui.emptyState({ compact: true, icon: "gamepad", title: t("XInput is not available"),
                 text: d.reason }));
             } else {
               slots.replaceChildren(...d.slots.map((s) => h("div", {
                 class: "ctl-slot", "data-on": s.connected ? "" : null },
               h("div", { class: "ctl-slot__head" }, ui.icon("gamepad"), h("span", { class: "ctl-slot__name" },
-                `Слот ${s.slot}`)),
-              s.connected ? ui.badge("подключён", "ok") : ui.badge("пусто"))));
+                t`Slot ${s.slot}`)),
+              s.connected ? ui.badge(t("connected"), "ok") : ui.badge(t("empty")))));
             }
-            checked.textContent = `Проверено в ${fmt.time(d.checked)}. Пока вкладка открыта, проверяется каждые 2 с.`;
+            checked.textContent = t`Checked at ${fmt.time(d.checked)}. While the tab is open, it is checked every 2 s.`;
           } catch (err) {
-            slots.replaceChildren(ui.banner({ kind: "bad", title: "Не удалось опросить XInput", text: err.message }));
+            slots.replaceChildren(ui.banner({ kind: "bad", title: t("Could not poll XInput"), text: err.message }));
           } finally {
             busy = false;
           }
@@ -1053,28 +1055,28 @@ export default {
         scan();
 
         const found = ui.card({
-          title: "Подключённые геймпады", icon: "gamepad",
-          subtitle: "XInput, слоты 1–4: геймпады Xbox и всё, что выдаёт себя за них",
-          actions: ui.iconButton({ icon: "refresh", label: "Проверить снова", onClick: scan }),
+          title: t("Connected gamepads"), icon: "gamepad",
+          subtitle: t("XInput, slots 1–4: Xbox gamepads and anything that presents itself as one"),
+          actions: ui.iconButton({ icon: "refresh", label: t("Check again"), onClick: scan }),
         }, slots, sony, checked);
 
         const onePad = ui.field({
-          label: "Все устройства — один игрок",
-          hint: "Клавиатура и все геймпады управляют одним игроком, и какое устройство в руках, рантайм понимает сам. "
-            + "Выключено: каждый геймпад — отдельное устройство, а клавиатура работает, только пока геймпадов нет.",
-          control: withReset(optionToggle("one_pad"), "one_pad", "вкл."),
+          label: t("All devices — one player"),
+          hint: t("The keyboard and all gamepads control one player, and the runtime itself knows which device is in your hands. ")
+            + t("Off: each gamepad is a separate device, and the keyboard works only while there are no gamepads."),
+          control: withReset(optionToggle("one_pad"), "one_pad", t("on")),
         });
-        const how = ui.card({ title: "Геймпад в игре", icon: "sliders",
-          subtitle: "Xbox, DualSense и DualShock 4 работают без настройки" },
+        const how = ui.card({ title: t("Gamepad in game"), icon: "sliders",
+          subtitle: t("Xbox, DualSense and DualShock 4 work without setup") },
         onePad,
-        ui.field({ label: "Переназначение кнопок геймпада",
-          control: ui.unavailable("рантайм передаёт кнопки геймпада игре как есть; переназначаются только клавиши "
-            + "клавиатуры и мыши") }),
-        ui.field({ label: "Вибрация",
-          control: ui.unavailable("в рантайме нет выключателя вибрации: команды игры идут на геймпад как есть") }),
-        ui.field({ label: "Значки кнопок на экране",
-          hint: "Набор значков — Xbox, PlayStation или клавиатура — выбирается в соседней вкладке.",
-          control: ui.button({ label: "Подсказки кнопок", iconRight: "arrow-right", kind: "ghost", size: "s",
+        ui.field({ label: t("Gamepad button remapping"),
+          control: ui.unavailable(t("the runtime passes gamepad buttons to the game as they are; only keyboard and mouse ")
+            + t("keys are remapped")) }),
+        ui.field({ label: t("Vibration"),
+          control: ui.unavailable(t("the runtime has no vibration switch: the game's commands go to the gamepad as they are")) }),
+        ui.field({ label: t("On-screen button icons"),
+          hint: t("The icon set — Xbox, PlayStation or keyboard — is chosen in the next tab."),
+          control: ui.button({ label: t("Button prompts"), iconRight: "arrow-right", kind: "ghost", size: "s",
             onClick: () => {
               tabsEl.select("prompts");
               ctx.setRoute(["prompts"]);
@@ -1082,15 +1084,15 @@ export default {
 
         const padRows = Object.entries(schema.pad).map(([id, p]) => ({ id, ...p }));
         const padTable = ui.card({
-          title: "Кнопки геймпада в игре", icon: "list",
-          subtitle: "По записям участника проекта о раскладке Xbox; в этой сборке не измерялось",
+          title: t("Gamepad buttons in game"), icon: "list",
+          subtitle: t("From a project member's notes on the Xbox layout; not measured in this build"),
         }, ui.table({
-          dense: true, caption: "Кнопки геймпада",
+          dense: true, caption: t("Gamepad buttons"),
           columns: [
-            { key: "button", label: "Кнопка", nowrap: true, render: (r) => h("span", { class: "ctl-padcell__button" },
+            { key: "button", label: t("Button"), nowrap: true, render: (r) => h("span", { class: "ctl-padcell__button" },
               r.button) },
-            { key: "foot", label: "Пешком" },
-            { key: "vehicle", label: "В транспорте" },
+            { key: "foot", label: t("On foot") },
+            { key: "vehicle", label: t("In vehicles") },
           ],
           rows: padRows,
         }));
@@ -1102,35 +1104,35 @@ export default {
 
       function promptsTab(panel) {
         const family = optionSegmented("prompts", [
-          { value: "auto", label: "По устройству" }, { value: "keyboard", label: "Клавиатура" },
+          { value: "auto", label: t("By device") }, { value: "keyboard", label: t("Keyboard") },
           { value: "xbox", label: "Xbox" }, { value: "playstation", label: "PlayStation" },
-        ], "Набор подсказок");
+        ], t("Prompt set"));
         const familyField = ui.field({
-          label: "Какие значки показывать",
-          hint: "«По устройству»: подсказки следуют за тем, чем вы играете, — клавиатурой и мышью, геймпадом Xbox "
-            + "или Sony. Остальные варианты закрепляют один набор.",
-          control: withReset(family, "prompts", "по устройству"),
+          label: t("Which icons to show"),
+          hint: t("\"By device\": prompts follow what you play with — keyboard and mouse, an Xbox gamepad ")
+            + t("or a Sony one. The other options fix one set."),
+          control: withReset(family, "prompts", t("by device")),
           stack: true,
         });
         const liveToggle = optionToggle("prompts_live");
         const liveField = ui.field({
-          label: "Менять значки на лету",
-          badges: [ui.badge("экспериментально", "warn")],
-          hint: "Без этого игра выбирает набор один раз, примерно через 3 с после старта, по устройству в руках. "
-            + "С ним набор PlayStation и клавиатуры переключается при смене устройства во время игры. В игре "
-            + "проверено, что рантайм записывает смену, но видимая смена значка ещё не подтверждена.",
-          control: withReset(liveToggle, "prompts_live", "вкл."),
+          label: t("Switch icons on the fly"),
+          badges: [ui.badge(t("experimental"), "warn")],
+          hint: t("Without this the game picks the set once, about 3 s after start, by the device in your hands. ")
+            + t("With it, the PlayStation and keyboard sets switch when you change devices during play. In game ")
+            + t("it was checked that the runtime records the switch, but a visible icon change is not yet confirmed."),
+          control: withReset(liveToggle, "prompts_live", t("on")),
         });
         watch((s) => {
           const forced = s.options.prompts !== "auto";
           liveToggle.setDisabled(forced);
           liveField.setDisabled(forced);
-          liveField.setNote(forced ? { text: "Действует, только когда выбрано «По устройству».", icon: "info" }
+          liveField.setNote(forced ? { text: t("Only applies when \"By device\" is selected."), icon: "info" }
             : null);
         });
-        const choose = ui.card({ title: "Набор значков", icon: "eye" }, familyField, liveField,
-          h("p", { class: "ctl-note" }, ui.icon("info"), h("span", {}, "Значки не знают о переназначенных клавишах: "
-            + "игра показывает клавиши раскладки по умолчанию.")));
+        const choose = ui.card({ title: t("Icon set"), icon: "eye" }, familyField, liveField,
+          h("p", { class: "ctl-note" }, ui.icon("info"), h("span", {}, t("Icons do not know about remapped keys: ")
+            + t("the game shows the keys of the default layout."))));
 
         const files = h("div", {}, ui.skeleton({ lines: 3 }));
         async function look() {
@@ -1141,34 +1143,34 @@ export default {
             }
             const built = d.builds.filter((b) => b.exe);
             if (!built.length) {
-              files.replaceChildren(ui.emptyState({ compact: true, icon: "package", title: "Рантайм ещё не собран",
-                text: "Значки ищутся рядом с leonida.exe, а его пока нет ни в одной сборке." }));
+              files.replaceChildren(ui.emptyState({ compact: true, icon: "package", title: t("The runtime is not built yet"),
+                text: t("Icons are looked for next to leonida.exe, and it is not in any build yet.") }));
               return;
             }
             files.replaceChildren(...built.map((b) => h("div", { class: "ctl-build" },
-              h("h4", { class: "ctl-group__title" }, `Сборка ${b.build}`),
+              h("h4", { class: "ctl-group__title" }, t`Build ${b.build}`),
               ui.table({
-                dense: true, caption: `Файлы значков сборки ${b.build}`,
+                dense: true, caption: t`Icon files of build ${b.build}`,
                 columns: [
-                  { key: "title", label: "Набор" },
-                  { key: "found", label: "Файл", render: (m) => (m.found
+                  { key: "title", label: t("Set") },
+                  { key: "found", label: t("File"), render: (m) => (m.found
                     ? h("span", { class: "mono selectable ctl-path", title: m.found }, fmt.path(m.found, 70))
-                    : ui.badge("не собран", "warn")) },
+                    : ui.badge(t("not built", 1), "warn")) },
                 ],
                 rows: b.movies,
               }))));
           } catch (err) {
-            files.replaceChildren(ui.banner({ kind: "bad", title: "Не удалось проверить файлы значков",
+            files.replaceChildren(ui.banner({ kind: "bad", title: t("Could not check the icon files"),
               text: err.message }));
           }
         }
         look();
         const filesCard = ui.card({
-          title: "Файлы значков", icon: "file",
-          subtitle: "Свои значки игра берёт только для Xbox; остальные наборы собираются на этом ПК",
-          actions: ui.iconButton({ icon: "refresh", label: "Проверить снова", onClick: look }),
-        }, files, h("p", { class: "ctl-small" }, "Рантайм ищет их рядом с leonida.exe и в шести папках выше. Без "
-          + "файла нужного набора игра показывает свои значки Xbox."));
+          title: t("Icon files"), icon: "file",
+          subtitle: t("The game has its own icons only for Xbox; the other sets are built on this PC"),
+          actions: ui.iconButton({ icon: "refresh", label: t("Check again"), onClick: look }),
+        }, files, h("p", { class: "ctl-small" }, t("The runtime looks for them next to leonida.exe and in the six folders above. Without ")
+          + t("the file of the chosen set the game shows its own Xbox icons.")));
 
         panel.append(ui.grid({ min: "26rem" }, choose, filesCard));
       }

@@ -157,7 +157,7 @@ def make_config(cache_action: bool = True, keywords: tuple = (), describe: dict 
     def build(ctx, prepare_only=False, **kw):
         config.calls.append(dict(kw, prepare_only=prepare_only))
         if prepare_only and refuse_prepare:
-            raise ApiError("Быстрый запуск не готовит шейдеры: выберите другой режим запуска.", status=409)
+            raise ApiError("A quick start does not prepare shaders: choose another launch mode.", status=409)
         argv = ["powershell", "-NoProfile", "-File", "play-d3d12.ps1", "-Game", "G:\\game",
                 "-SeriesS" if config.look["console"] == "series-s" else "-SeriesX"] + config.extra
         if prepare_only:
@@ -318,9 +318,9 @@ class OverviewTest(Base):
     def test_every_missing_part_says_why(self):
         view = m.overview(self.ctx)
         self.assertFalse(view["available"])
-        self.assertRegex(view["why"], "[а-я]")
+        self.assertRegex(view["why"], "[a-z]{3}")
         for part in ("shaders", "plan", "warm", "check", "library", "sizes", "parts", "session_parts", "drawn"):
-            self.assertRegex(view["why_of"].get(part, ""), "[а-я]", part)
+            self.assertRegex(view["why_of"].get(part, ""), "[a-z]{3}", part)
         for part in ("plan", "warm", "shaders", "check", "library", "plan_summary", "warm_summary"):
             self.assertIsNone(view[part], part)
         sizes = view["sizes"]
@@ -515,8 +515,8 @@ class GovernorTest(unittest.TestCase):
         g = m.Governor(10)
         d = g.step(0, self.sample(commit_free_mb=3500))
         self.assertEqual((d["request"], d["jobs"], d["limited_by"], d["state"]), ("run", 1, "commit", "limited"))
-        self.assertIn("процессов 1 вместо 10", d["why"])
-        self.assertIn("3,4", d["why"])
+        self.assertIn("1 processes instead of 10", d["why"])
+        self.assertIn("3.4", d["why"])
         self.assertEqual(g.step(5, self.sample(commit_free_mb=4500))["jobs"], 1)    # between 4 and 5 GB: held
         self.assertEqual(g.step(11, self.sample(commit_free_mb=6000))["jobs"], 2)
         self.assertEqual(g.step(15, self.sample(commit_free_mb=6000))["jobs"], 2)
@@ -533,7 +533,7 @@ class GovernorTest(unittest.TestCase):
         self.assertEqual(g.step(9, self.sample(commit_free_mb=1900))["request"], "run")
         d = g.step(10, self.sample(commit_free_mb=1900))
         self.assertEqual((d["request"], d["state"], d["reasons"]), ("pause", "paused", ["commit"]))
-        self.assertIn("дольше 10 с", d["why"])
+        self.assertIn("more than 10 s", d["why"])
         self.assertEqual(g.step(12, self.sample(commit_free_mb=4100))["request"], "pause")
         self.assertEqual(g.step(21, self.sample(commit_free_mb=4100))["request"], "pause")
         self.assertEqual(g.step(22, self.sample(commit_free_mb=4100))["request"], "run")
@@ -547,7 +547,7 @@ class GovernorTest(unittest.TestCase):
         g = m.Governor(6)
         d = g.step(0, self.sample(commit_free_mb=1200))
         self.assertEqual((d["request"], d["state"]), ("cancel", "cancelling"))
-        self.assertIn("остановлена", d["why"])
+        self.assertIn("stopped", d["why"])
         self.assertEqual(g.step(5, self.sample())["request"], "cancel")
 
     def test_low_ram_one_process_fewer_every_5_s(self):
@@ -556,7 +556,7 @@ class GovernorTest(unittest.TestCase):
         self.assertEqual(jobs, [3, 3, 2, 1, 1, 1])
         d = g.step(21, self.sample(ram_free_mb=1200))
         self.assertEqual(d["limited_by"], "ram")
-        self.assertIn("ОЗУ", d["why"])
+        self.assertIn('RAM', d["why"])
         self.assertEqual(g.step(23, self.sample(ram_free_mb=1700))["jobs"], 1)      # 1.5..2 GB: held
         jobs = [g.step(t, self.sample(ram_free_mb=3000))["jobs"] for t in (25, 30, 35, 40)]
         self.assertEqual(jobs, [2, 3, 4, 4])
@@ -566,7 +566,7 @@ class GovernorTest(unittest.TestCase):
         self.assertEqual(g.step(0, self.sample(gpu_temp_c=86))["request"], "run")
         d = g.step(1, self.sample(gpu_temp_c=87))
         self.assertEqual((d["request"], d["reasons"]), ("pause", ["gpu"]))
-        self.assertIn("порог лаунчера", d["why"])
+        self.assertIn("launcher's threshold", d["why"])
         self.assertEqual(g.step(2, self.sample(gpu_temp_c=81))["request"], "pause")
         self.assertEqual(g.step(3, self.sample(gpu_temp_c=80))["request"], "run")
 
@@ -574,12 +574,12 @@ class GovernorTest(unittest.TestCase):
         g = m.Governor(4)
         d = g.step(0, self.sample(cache_free_mb=2900))
         self.assertEqual((d["request"], d["reasons"]), ("pause", ["cache"]))
-        self.assertIn("диске кэша", d["why"])
+        self.assertIn('the cache drive', d["why"])
         self.assertEqual(g.step(5, self.sample(cache_free_mb=3100))["request"], "pause")
         self.assertEqual(g.step(15, self.sample(cache_free_mb=3100))["request"], "run")
         d = g.step(16, self.sample(dxcache_free_mb=5000))
         self.assertEqual((d["request"], d["reasons"]), ("pause", ["dxcache"]))
-        self.assertIn("кэша драйвера", d["why"])
+        self.assertIn('the driver cache', d["why"])
         d = g.step(17, self.sample(cache_free_mb=900))
         self.assertEqual(d["request"], "cancel")
 
@@ -602,7 +602,7 @@ class ControlTest(Base):
             with self.assertRaises(ApiError) as refused:
                 m.control(self.ctx, request, jobs)
             self.assertEqual(refused.exception.status, 409, request)
-            self.assertRegex(refused.exception.message, "[а-я]")
+            self.assertRegex(refused.exception.message, "[a-z]{3}")
         for request, jobs in (("nosuch", None), ("jobs", 0), ("jobs", 15), ("jobs", None)):
             with self.assertRaises(ApiError) as refused:
                 m.control(self.ctx, request, jobs)
@@ -741,7 +741,7 @@ class ControlTest(Base):
         with self.assertRaises(ApiError) as refused:
             m.control(self.ctx, "pause")
         self.assertEqual(refused.exception.status, 409)
-        self.assertIn("Перевод шейдеров", refused.exception.message)
+        self.assertIn('Shader translation', refused.exception.message)
         answer = m.control(self.ctx, "cancel")
         self.assertEqual(answer["stopping"], "now")
         self.assertEqual(self.runner.stops, 1)
@@ -770,7 +770,7 @@ class ActionTest(Base):
             with self.assertRaises(ApiError) as refused:
                 routes[("POST", f"/api/shaders/{path}")](body)
             self.assertEqual(refused.exception.status, 409, path)
-            self.assertIn("Игра запущена", refused.exception.message, path)
+            self.assertIn("The game is running", refused.exception.message, path)
         self.assertEqual(self.runner.plays, [])
 
     def test_refused_during_a_preparation(self):
@@ -778,15 +778,15 @@ class ActionTest(Base):
         with self.assertRaises(ApiError) as refused:
             m.cache_action(self.ctx, "plan", {})
         self.assertEqual(refused.exception.status, 409)
-        self.assertIn("подготовка", refused.exception.message.lower())
+        self.assertIn("preparation", refused.exception.message.lower())
 
     def test_refused_while_the_tools_page_sees_a_preparation(self):
         self.ctx.modules["maintenance"] = types.SimpleNamespace(
-            preparation=lambda ctx: {"source": "lock", "why": "Идёт подготовка шейдеров: замок держит процесс 7."})
+            preparation=lambda ctx: {"source": "lock", "why": "Shader preparation is running: the lock is held by process 7."})
         with self.assertRaises(ApiError) as refused:
             m.cache_action(self.ctx, "check", {})
         self.assertEqual(refused.exception.status, 409)
-        self.assertIn("замок", refused.exception.message)
+        self.assertIn("lock", refused.exception.message)
 
     def test_repair_and_prune_need_confirm(self):
         self.config = make_config(cache_action=False)
@@ -841,11 +841,11 @@ class ActionTest(Base):
         with self.assertRaises(ApiError) as refused:
             m.prepare(self.ctx, {"mode": "full"})
         self.assertEqual(refused.exception.status, 503)
-        self.assertIn("Полная подготовка", refused.exception.message)
+        self.assertIn("Full preparation", refused.exception.message)
         with self.assertRaises(ApiError) as refused:
             m.prepare(self.ctx, {"mode": "precompile", "rt": True})
         self.assertEqual(refused.exception.status, 503)
-        self.assertIn("трассировкой", refused.exception.message)
+        self.assertIn("ray tracing", refused.exception.message)
         self.config.look["ray_tracing"] = True      # the profile is the ray-traced one already
         answer = m.prepare(self.ctx, {"mode": "precompile", "rt": True})
         self.assertTrue(answer["preview"])
@@ -875,7 +875,7 @@ class ActionTest(Base):
         answer = m.prepare(self.ctx, {"mode": "precompile"})
         self.assertEqual((answer["mode"], answer["asked_mode"]), ("full", "precompile"))
         self.assertEqual(len(answer["notes"]), 1)
-        self.assertIn("полная подготовка", answer["notes"][0])
+        self.assertIn("full preparation", answer["notes"][0])
         self.runner.play = lambda body: {"preview": True, "would_run": ["powershell", "-Precompile", "used"]}
         answer = m.prepare(self.ctx, {"mode": "precompile"})
         self.assertEqual((answer["mode"], answer["notes"]), ("precompile", []))
@@ -904,8 +904,8 @@ class JobTest(Base):
         job = self.run_job("plan", {})
         self.assertEqual(job["state"], "done", job)
         self.assertEqual(job["result"]["plan"]["needed"], 508)
-        self.assertIn("465 из 508", job["result"]["text"])
-        self.assertIn("91,5", job["result"]["text"])
+        self.assertIn("465 of 508", job["result"]["text"])
+        self.assertIn("91.5", job["result"]["text"])
         self.assertEqual(self.spawned[0][-2:], ["-CacheAction", "plan"])
         lines = self.ctx.log_tail()["lines"]
         self.assertIn("plan: 465 of 508 ready, 37 to make", lines)
@@ -917,32 +917,32 @@ class JobTest(Base):
         self.assertEqual(m.gate(self.ctx)["stale"], ["settings"])
 
     def test_a_plan_job_says_its_count_in_good_russian(self):
-        for needed, ready, word in ((21, 20, "конвейера"), (508, 465, "конвейеров"), (1, 1, "конвейера"),
-                                    (11, 3, "конвейеров"), (102, 100, "конвейеров")):
+        for needed, ready, word in ((21, 20, "pipelines"), (508, 465, "pipelines"), (1, 1, "pipeline"),
+                                    (11, 3, "pipelines"), (102, 100, "pipelines")):
             plan = {"v": 1, "at": time.time() + 1, "by_kind": {"vs_ps": {"needed": needed, "ready": ready}}}
             self.on_spawn = lambda command, plan=plan: self.put("plan", plan)
             job = self.run_job("plan", {})
             self.assertEqual(job["state"], "done", job)
-            self.assertIn(f"Готово к игре {m.number(ready)} из {m.number(needed)} {word} (", job["result"]["text"])
+            self.assertIn(f"Ready to play {m.number(ready)} of {m.number(needed)} {word} (", job["result"]["text"])
 
     def test_a_plan_job_whose_runtime_wrote_no_plan_says_so(self):
         self.next_process = FakeProcess(["done"])
         job = self.run_job("plan", {})
         self.assertEqual(job["state"], "done")
-        self.assertIn("не обновился", job["result"]["text"])
+        self.assertIn("was not updated", job["result"]["text"])
 
     def test_a_check_job_counts_the_files(self):
         self.on_spawn = lambda command: self.put("check", None, at=time.time())
         job = self.run_job("check", {"deep": False})
         self.assertEqual(job["state"], "done", job)
-        self.assertEqual(job["result"]["text"], "Проверено 1\u00a0161 файл: повреждено 2, устарело 10.")
+        self.assertEqual(job["result"]["text"], "Checked 1,161 files: damaged 2, outdated 10.")
         self.assertEqual(self.spawned[0][-2:], ["-CacheAction", "check"])
 
     def test_a_failed_action_fails_its_job(self):
         self.next_process = FakeProcess(["warm.lock is held by 1234"], code=5)
         job = self.run_job("repair", {"confirm": True})
         self.assertEqual(job["state"], "failed")
-        self.assertIn("кодом 5", job["error"])
+        self.assertIn("code 5", job["error"])
         self.assertIn("warm.lock", job["error"])
 
     def test_a_second_cache_action_waits(self):
@@ -1005,7 +1005,7 @@ class SessionTest(Base):
         m._st(self.ctx).measure = lambda ctx: dict(GovernorTest.PLENTY, commit_free_mb=3600)
         m.tick(self.ctx)
         self.assertEqual(self.control_file(), {"v": 1, "request": "run", "jobs": 1})
-        self.assertTrue(any("процессов 1 вместо 6" in line for line in self.ctx.log_tail()["lines"]))
+        self.assertTrue(any("1 processes instead of 6" in line for line in self.ctx.log_tail()["lines"]))
         shaders_events = [data for topic, data in self.events if topic == "shaders"]
         self.assertEqual(shaders_events[-1]["jobs_allowed"], 1)
         # The start ends: the session says how, the control file asks nothing of the next one.
@@ -1039,7 +1039,7 @@ class SessionTest(Base):
         m.tick(self.ctx)
         self.assertEqual(self.control_file()["request"], "cancel")
         self.assertEqual(m._st(self.ctx).view["state"], "cancelling")
-        self.assertTrue(any("остановлена" in line for line in self.ctx.log_tail()["lines"]))
+        self.assertTrue(any("stopped" in line for line in self.ctx.log_tail()["lines"]))
 
     def test_an_interrupted_session_is_closed_as_such(self):
         m._write_session(self.ctx, {"mode": "full", "started": time.time() - 600, "ended": None,

@@ -112,25 +112,25 @@ class GameFolderTests(Base):
         version = report["version"]
         self.assertTrue(version["matched"])
         self.assertEqual((version["present"], version["total"], version["manifest"]), (2, 2, "9.9.9.9"))
-        self.assertIn("совпадает с манифестом 9.9.9.9", version["verdict"])
+        self.assertIn("matches manifest 9.9.9.9", version["verdict"])
 
     def test_no_game_folder_says_so_and_refuses(self):
         self.ctx.update_settings(game_dir="")
         problems = install.launch_problems(self.ctx)
         self.assertEqual(len(problems), 1)
-        self.assertIn("Папка игры не выбрана", problems[0])
+        self.assertIn("The game folder is not selected", problems[0])
         self.assertIn(EXE, problems[0])
 
     def test_a_missing_folder_is_named(self):
         gone = self.tmp / "nowhere"
         self.ctx.update_settings(game_dir=str(gone))
-        self.assertEqual(install.launch_problems(self.ctx), [f"Папки игры нет: {gone}."])
+        self.assertEqual(install.launch_problems(self.ctx), [f"The game folder does not exist: {gone}."])
 
     def test_a_folder_without_the_executable_is_not_the_game_folder(self):
         (self.game / EXE).unlink()
         problems = install.launch_problems(self.ctx)
         self.assertEqual(len(problems), 1)
-        self.assertIn(f"В папке игры нет {EXE}: {self.game}", problems[0])
+        self.assertIn(f"The game folder has no {EXE}: {self.game}", problems[0])
         self.assertFalse(install.game_report(self.ctx)["ok"])
 
     def test_an_invalid_install_names_what_is_missing_and_what_differs(self):
@@ -142,7 +142,7 @@ class GameFolderTests(Base):
         (self.game / "sub" / "data.bin").unlink()
         report = install.game_report(self.ctx)
         self.assertEqual(report["version"]["missing"], ["sub/data.bin"])
-        self.assertIn("нет 1", report["version"]["verdict"])
+        self.assertIn("1 missing", report["version"]["verdict"])
 
     def test_the_identity_version_of_microsoftgame_config(self):
         (self.game / "MicrosoftGame.Config").write_text(
@@ -171,7 +171,7 @@ class DataFolderTests(Base):
     def test_a_data_folder_that_cannot_be_made(self):
         blocker = self.tmp / "file"
         blocker.write_text("x", encoding="utf-8")
-        self.assertIn("это файл", install.data_problem(str(blocker)))
+        self.assertIn("is a file", install.data_problem(str(blocker)))
         self.assertEqual(install.data_problem(str(self.tmp / "new" / "deeper")), "")
         self.assertFalse((self.tmp / "new").exists(), "a check makes nothing")
 
@@ -179,11 +179,11 @@ class DataFolderTests(Base):
         with mock.patch.object(install, "disk", return_value={"drive": "Q:", "free_gb": 0.5, "total_gb": 100.0}):
             problems = install.launch_problems(self.ctx)
             self.assertEqual(len(problems), 1)
-            self.assertIn("свободно 0.5 ГБ — меньше 1 ГБ", problems[0])
+            self.assertIn("has 0.5 GB free — less than 1 GB", problems[0])
             self.assertEqual(install.launch_problems(self.ctx, skip_disk=True), [])
         with mock.patch.object(install, "disk", return_value={"drive": "Q:", "free_gb": 3.0, "total_gb": 100.0}):
             self.assertEqual(install.launch_problems(self.ctx), [])
-            self.assertTrue(any("свободно 3.0 ГБ: мало" in w for w in install.warnings(self.ctx)))
+            self.assertTrue(any("has 3.0 GB free" in w for w in install.warnings(self.ctx)))
 
     def test_a_cache_on_a_hard_disk_is_warned_of(self):
         drive = install.drive_of(str(self.settings))
@@ -196,12 +196,12 @@ class DataFolderTests(Base):
         self.assertEqual(rows["cache"]["path"], os.path.join(data, "cache-2"))
         self.assertEqual(rows["pipelines"]["path"], os.path.join(data, "cache-2", "pipelines"))
         self.assertEqual(rows["saves"]["path"], os.path.join(data, "data"))
-        self.assertIn("никогда не трогает", rows["dxcache"]["note"])
+        self.assertIn("never touches", rows["dxcache"]["note"])
         self.assertNotIn("bytes", rows["cache"])
 
     def test_the_old_cache_is_warned_of(self):
         (Path(self.ctx.data_root()) / "cache").mkdir(parents=True)
-        self.assertTrue(any("старый кэш" in w for w in install.warnings(self.ctx)))
+        self.assertTrue(any("old cache" in w for w in install.warnings(self.ctx)))
 
 
 class MoveDataTests(Base):
@@ -238,7 +238,7 @@ class MoveDataTests(Base):
         busy = self.tmp / "busy"
         busy.mkdir()
         (busy / "x").touch()
-        for target, words in ((source, "та же папка"), (source / "inner", "внутри старой"), (busy, "не пуста")):
+        for target, words in ((source, "same folder"), (source / "inner", "inside"), (busy, "not empty")):
             with self.assertRaises(ApiError) as caught:
                 install.move_data(self.ctx, str(source), str(target), lambda *a: None)
             self.assertIn(words, caught.exception.message)
@@ -300,7 +300,7 @@ class DetectTests(unittest.TestCase):
         (named / EXE).touch()
         found = install.detect(roots=[str(g)], environ={"VICTORY_GAME_DIR": str(named)}, local="")
         sources = {g_["path"]: g_["source"] for g_ in found["game_dir"]}
-        self.assertEqual(sources[str(named)], "переменная VICTORY_GAME_DIR")
+        self.assertEqual(sources[str(named)], "variable VICTORY_GAME_DIR")
         self.assertEqual(sources[str(g / "XboxGames" / "Some Title" / "Content")], "XboxGames")
 
     def test_the_folder_set_is_listed_even_without_the_executable_and_last(self):
@@ -367,7 +367,7 @@ class OwnerLaunchWithoutPlayBuildTests(OwnerLaunchTests):
         self.write_cmd(self.ctx.data_root())
         found = install.owner_launch(self.ctx)
         self.assertIsNone(found["same"])
-        self.assertIn("сборки play", found["error"])
+        self.assertIn("no play build", found["error"])
 
     def test_a_different_data_folder_is_named(self):
         self.skipTest("without a play build there is no command to compare")
@@ -428,7 +428,7 @@ class FormatTests(Base):
         self.ctx.write_json(install.FORMAT_STORE, {"format": install.FORMAT + 1})
         self.ctx.write_json("config", {"version": 9})
         note = install.migrate(self.ctx)
-        self.assertIn("не переписываются", note["error"])
+        self.assertIn("not rewritten", note["error"])
         self.assertEqual(self.ctx.read_json("config", {}), {"version": 9})
 
     def test_the_module_start_records_what_it_did(self):
@@ -547,7 +547,7 @@ class CapabilityTests(unittest.TestCase):
         self.assertFalse(caps["gpu"]["dlss_frame_generation"])
         explained = self.explain(raw)
         self.assertEqual(explained["profile"], "balanced")
-        self.assertTrue(any(f["label"] == "DLSS" and f["value"] == "нет" for f in explained["factors"]))
+        self.assertTrue(any(f["label"] == "DLSS" and f["value"] == 'no' for f in explained["factors"]))
         nothing = hardware.explain_for(FACTS, hardware.summarize_capabilities({"dxgi": {"adapters": []}}, FACTS))
         self.assertEqual(nothing["profile"], "performance")
 
@@ -562,8 +562,8 @@ class CapabilityTests(unittest.TestCase):
                                               refresh=60))
         text = " ".join(explained["warnings"])
         self.assertIn("HDD", text)
-        self.assertIn("свободно 3", text)
-        self.assertIn("40 кадров/с", text)
+        self.assertIn("has 3.0 GB free", text)
+        self.assertIn("A 40 fps limit", text)
 
     def test_low_ram_takes_a_lighter_profile(self):
         facts = dict(FACTS, ram_gb=16.0)

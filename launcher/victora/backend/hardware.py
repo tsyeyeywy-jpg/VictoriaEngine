@@ -56,6 +56,7 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 HISTORY = 900               # samples kept: one a second, fifteen minutes
 INTERVAL = 1.0              # seconds between two samples
@@ -91,13 +92,13 @@ SYSTEM_PROGRAMS = frozenset(name.casefold() for name in (
     "dwm.exe", "audiodg.exe", "MsMpEng.exe"))
 GAME_PROGRAMS = frozenset(("leonida.exe", "leonida_sm.exe"))
 
-PROFILE_NAMES = {"performance": "Производительность", "lite": "Лёгкая графика", "balanced": "Баланс",
-                 "quality": "Качество", "ultra": "Ультра", "rtx3060": "RTX 3060 12 GB",
-                 "rtx3060-next": "RTX-оптимизированный (rtx3060-next)", "custom": "Свои настройки"}
+PROFILE_NAMES = {"performance": Msg('Performance'), "lite": Msg('Light graphics'), "balanced": Msg('Balanced'),
+                 "quality": Msg('Quality'), "ultra": Msg('Ultra'), "rtx3060": "RTX 3060 12 GB",
+                 "rtx3060-next": Msg('RTX-optimized (rtx3060-next)'), "custom": Msg('Custom settings')}
 # The tier each profile stands for on the Hardware page (Очень низкое .. Ультра, RTX-оптимизированный).
-PROFILE_TIERS = {"performance": "Очень низкое", "lite": "Низкое", "balanced": "Среднее", "quality": "Высокое",
-                 "ultra": "Ультра", "rtx3060": "RTX 3060 12 GB", "rtx3060-next": "RTX-оптимизированный",
-                 "custom": "Свои настройки"}
+PROFILE_TIERS = {"performance": Msg('Very low'), "lite": Msg('Low'), "balanced": Msg('Average'), "quality": Msg('High'),
+                 "ultra": Msg('Ultra'), "rtx3060": "RTX 3060 12 GB", "rtx3060-next": Msg('RTX-optimized'),
+                 "custom": Msg('Custom settings')}
 
 # What the runtime needs (READ IN CODE: d3d12/README.md "How to run it": Windows 10/11 x64, a CPU with AVX2, a
 # Direct3D 12 card with shader model 6.6 and mesh shaders; d3d12/scripts/play-nvidia.ps1: Windows 10's own Direct3D 12
@@ -119,15 +120,14 @@ CC_ARCH = {"7.5": "turing", "8.6": "ampere", "8.7": "ampere", "8.9": "ada", "10.
            "12.0": "blackwell"}
 
 # Why a sensor has no number (shown under its em dash).
-WHY_CPU_TEMP = "нет стандартного датчика температуры процессора в Windows"
-WHY_NO_SMI = ("nvidia-smi не найден: без него Windows не отдаёт загрузку, температуру и питание видеокарты "
-              "(карта не NVIDIA или драйвер без этой утилиты)")
-WHY_NA = "видеокарта не отдаёт это значение (nvidia-smi: [N/A])"
-WHY_SMI_WAIT = "nvidia-smi ещё не прислал данных"
-WHY_SMI_STALE = "nvidia-smi не присылал данных дольше 3 секунд"
-WHY_TEST = "в тестовом режиме лаунчера nvidia-smi не запускается"
-WHY_NO_GAME = "Игра не запущена"
-WHY_NOT_WINDOWS = "доступно только в Windows"
+WHY_CPU_TEMP = Msg('Windows has no standard CPU temperature sensor')
+WHY_NO_SMI = (Msg("nvidia-smi not found: without it Windows does not report the graphics card's load, temperature and power (the card is not NVIDIA or the driver lacks this utility)"))
+WHY_NA = Msg('the graphics card does not report this value (nvidia-smi: [N/A])')
+WHY_SMI_WAIT = Msg('nvidia-smi has not sent data yet')
+WHY_SMI_STALE = Msg('nvidia-smi has sent no data for more than 3 seconds')
+WHY_TEST = Msg("nvidia-smi is not run in the launcher's test mode")
+WHY_NO_GAME = Msg('Game not running')
+WHY_NOT_WINDOWS = Msg('available only on Windows')
 
 
 # ---------------------------------------------------------------- small pure helpers (tested)
@@ -154,35 +154,32 @@ def _round(value: float | None, digits: int = 1) -> float | None:
 
 
 def gb_text(value: float, digits: int = 1) -> str:
-    """A number of gigabytes the Russian way: 20.25 -> "20,3"."""
-    return f"{value:.{digits}f}".replace(".", ",")
+    """A number of gigabytes as the interface writes it: 20.25 -> "20.3" ("20,3" in Russian)."""
+    text = f"{value:.{digits}f}"
+    return text.replace(".", ",") if common.language() == "ru" else text
 
 
 def russian_decimals(text: str) -> str:
-    """The core's lines write "20.2 ГБ"; the launcher's pages write the decimal comma."""
-    return re.sub(r"(?<=\d)\.(?=\d)", ",", text)
+    """The core's lines write "20.2 GB"; the launcher's Russian pages write the decimal comma."""
+    return re.sub(r"(?<=\d)\.(?=\d)", ",", text) if common.language() == "ru" else text
 
 
 # The core's (tools/leonida_launcher.py, not edited here) words for commit, as this launcher says them.
-_CORE_WORDS = (("Мало свободного commit (ОЗУ + файл подкачки)", "Мало свободной выделяемой памяти (ОЗУ + файл подкачки)"),)
+_CORE_WORDS = ((Msg('Little free commit (RAM + page file)'), Msg('Little free committable memory (RAM + page file)')),)
 
 
 def launcher_words(text: str) -> str:
-    """A line of the core's in this launcher's words: the decimal comma, and "выделяемая память" for commit."""
+    """A line of the core's in this launcher's words: the decimal comma in Russian, and "committable memory" for
+    commit."""
     text = russian_decimals(text)
     for core_words, ours in _CORE_WORDS:
-        text = text.replace(core_words, ours)
+        text = text.replace(tr(core_words), tr(ours))
     return text
 
 
-def plural_ru(count: int, one: str, few: str, many: str) -> str:
-    """The form of a Russian word that goes with `count`: plural_ru(5, "процесс", "процесса", "процессов")."""
-    n = abs(int(count))
-    if 11 <= n % 100 <= 14:
-        return many
-    if n % 10 == 1:
-        return one
-    return few if 2 <= n % 10 <= 4 else many
+def plural_ru(count, one: str, few: str, many: str) -> str:
+    """The form of a word that goes with `count` in the current language: plural_ru(5, *pl("file|files"))."""
+    return common.plural(count, one, few, many)
 
 
 def cpu_percent(previous: list | None, current: list | None) -> tuple[float | None, list]:
@@ -414,18 +411,13 @@ def recommend_for(facts: dict | None, caps: dict | None = None, play_build: bool
     memory = _number(card.get("vram_gb")) or _number((facts or {}).get("vram_gb"))
     if "rtx 3060" in name.casefold():
         if memory is not None and memory < 11:
-            return "performance", (f"{name} с {gb_text(memory, 0)} ГБ: профиль «RTX 3060 12 GB» рассчитан на 12 ГБ "
-                                   "видеопамяти, поэтому начните с профиля «Производительность» (самые короткие "
-                                   "дальности и меньше всего травы).")
+            return "performance", (tr('{0} with {1} GB: the "RTX 3060 12 GB" profile is designed for 12 GB of video memory, so start with the "Performance" profile (the shortest draw distances and the least grass).', (name), (gb_text(memory, 0))))
         if play_build:
-            return "rtx3060-next", (f"Эталонный профиль этой карты ({name}): то же, что запускает Play-VIctory.cmd "
-                                    "(-Preset rtx3060-next, сборка play).")
-        return "rtx3060", f"Профиль сделан для этой карты ({name})."
+            return "rtx3060-next", (tr('The reference profile of this card ({0}): the same as what Play-VIctory.cmd launches (-Preset rtx3060-next, play build).', (name)))
+        return "rtx3060", tr('The profile is made for this card ({0}).', (name))
     if not name:
-        return "performance", ("Видеокарта не определена: начните с профиля «Производительность» (самые короткие "
-                               "дальности и меньше всего травы).")
-    return "performance", (f"Для {name} замеров нет: начните с профиля «Производительность» (самые короткие "
-                           "дальности и меньше всего травы) и смотрите FPS сцены на странице «Мониторинг».")
+        return "performance", (Msg('The graphics card is not detected: start with the "Performance" profile (the shortest draw distances and the least grass).'))
+    return "performance", (tr('There are no measurements for {0}: start with the "Performance" profile (the shortest draw distances and the least grass) and watch the scene FPS on the "Monitoring" page.', (name)))
 
 
 # ---------------------------------------------------------------- capabilities (the probe's account) and the choice
@@ -504,7 +496,7 @@ def summarize_capabilities(raw: dict | None, facts: dict | None = None) -> dict 
             "pcie": (f"PCIe {device['pcie_gen_max']}.0 x{device['pcie_width_max']}"
                      if device.get("pcie_gen_max") and device.get("pcie_width_max") else None),
             "laptop": laptop,
-            "laptop_why": ("имя карты" if laptop_name else ("есть батарея" if power.get("battery") else None)),
+            "laptop_why": (Msg('card name') if laptop_name else (Msg('has a battery') if power.get("battery") else None)),
             "outputs": len(adapter.get("outputs") or []),
         })
     main = None
@@ -538,17 +530,16 @@ def requirements(caps: dict, agility: bool = False) -> list[dict]:
     rows.append({"id": "x64", "label": "Windows x64", "ok": (machine in ("AMD64", "X64")) if machine else None,
                  "value": machine or None})
     avx2 = cpu.get("avx2")
-    rows.append({"id": "avx2", "label": "Процессор с AVX2", "ok": avx2 if isinstance(avx2, bool) else None,
-                 "value": "есть" if avx2 else ("нет" if avx2 is False else None)})
+    rows.append({"id": "avx2", "label": Msg('Processor with AVX2'), "ok": avx2 if isinstance(avx2, bool) else None,
+                 "value": Msg('present', 1) if avx2 else (Msg('no') if avx2 is False else None)})
     model = _version_tuple(gpu.get("shader_model"))
     sm_ok = None if model is None else (model >= NEED_SHADER_MODEL or agility)
-    rows.append({"id": "shader_model", "label": "Direct3D 12, шейдерная модель 6.6", "ok": sm_ok,
+    rows.append({"id": "shader_model", "label": Msg('Direct3D 12, shader model 6.6'), "ok": sm_ok,
                  "value": gpu.get("shader_model"),
-                 "note": ("системный Direct3D 12 ниже 6.6: нужен D3D12\\D3D12Core.dll рядом с leonida.exe "
-                          "(d3d12\\Get-D3D12.cmd)") if model is not None and model < NEED_SHADER_MODEL else None})
+                 "note": (Msg('system Direct3D 12 is below 6.6: D3D12\\D3D12Core.dll is needed next to leonida.exe (d3d12\\Get-D3D12.cmd)')) if model is not None and model < NEED_SHADER_MODEL else None})
     mesh = gpu.get("mesh_shaders")
-    rows.append({"id": "mesh_shaders", "label": "Mesh-шейдеры", "ok": (mesh is not None) if gpu else None,
-                 "value": f"уровень {mesh}" if mesh else ("нет" if gpu else None)})
+    rows.append({"id": "mesh_shaders", "label": Msg('Mesh shaders'), "ok": (mesh is not None) if gpu else None,
+                 "value": tr('tier {0}', (mesh)) if mesh else (Msg('no') if gpu else None)})
     return rows
 
 
@@ -577,106 +568,92 @@ def explain_for(facts: dict | None, caps: dict | None, play_build: bool | None =
 
     for row in caps.get("requirements") or requirements(caps):
         if row["ok"] is False:
-            blockers.append(f"{row['label']}: {row.get('value') or 'нет'}" +
+            blockers.append(f"{row['label']}: {row.get('value') or Msg('no')}" +
                             (f" — {row['note']}" if row.get("note") else "") + ".")
 
     # The card.
     if not name:
-        profile, why = "performance", "видеокарта не определена: самый лёгкий профиль"
-        factors.append({"label": "Видеокарта", "value": None, "effect": why, "tone": "warn"})
+        profile, why = "performance", Msg('graphics card not detected: the lightest profile')
+        factors.append({"label": Msg('Graphics card'), "value": None, "effect": why, "tone": "warn"})
     else:
         gen = gpu.get("generation")
         arch = gpu.get("architecture")
         what = ", ".join(part for part in (gen, (arch or "").capitalize() or None,
-                                           f"{gb_text(vram, 0)} ГБ" if vram else None) if part)
+                                           tr('{0} GB', (gb_text(vram, 0))) if vram else None) if part)
         if gpu.get("vendor") != "nvidia" or not gpu.get("dlss"):
-            factors.append({"label": "DLSS", "value": "нет",
-                            "effect": ("DLSS работает только на NVIDIA RTX (тензорные ядра): картинка будет растянута "
-                                       "без сглаживания"), "tone": "bad"})
+            factors.append({"label": "DLSS", "value": Msg('no'),
+                            "effect": (Msg('DLSS works only on NVIDIA RTX (tensor cores): the picture will be stretched without anti-aliasing')), "tone": "bad"})
         if vram is None:
-            profile, why = "performance", "объём видеопамяти не прочитан: самый лёгкий профиль"
+            profile, why = "performance", Msg('video memory size not read: the lightest profile')
         elif vram < SMALL_CARD_GB:
             profile = "performance"
-            why = (f"{gb_text(vram, 0)} ГБ видеопамяти — меньше {gb_text(SMALL_CARD_GB, 0)}: рантайм идёт путём малой "
-                   "карты (play-nvidia.ps1), нужен самый лёгкий набор")
+            why = (tr('{0} GB of video memory is less than {1}: the runtime takes the small card path (play-nvidia.ps1), the lightest set is needed', (gb_text(vram, 0)), (gb_text(SMALL_CARD_GB, 0))))
         elif vram < 10:
             profile = "lite"
-            why = (f"{gb_text(vram, 0)} ГБ видеопамяти: набор play занимает до {gb_text(VRAM_PLAY_SET_GB)} ГБ карты "
-                   "до первой текстуры (start-checks.ps1), остаётся мало — «Лёгкая графика»")
+            why = (tr('{0} GB of video memory: the play set takes up to {1} GB of the card before the first texture (start-checks.ps1), little is left — "Light graphics"', (gb_text(vram, 0)), (gb_text(VRAM_PLAY_SET_GB))))
         elif ram_gb is not None and ram_gb < 30:
             profile = "lite"
-            why = (f"{gb_text(ram_gb, 0)} ГБ ОЗУ: Series S берёт около 27 ГБ выделяемой памяти (ОЗУ плюс файл "
-                   "подкачки) — профиль полегче")
+            why = (tr('{0} GB of RAM: Series S takes about 27 GB of committable memory (RAM plus page file) — a lighter profile', (gb_text(ram_gb, 0))))
         elif gpu.get("architecture") in ("ampere", "ada", "blackwell") and gpu.get("dlss") and vram >= 11:
             if play_build:
                 profile = "rtx3060-next"
-                why = (f"{what}: RTX-оптимизированный профиль — эталон RTX 3060 12 ГБ этого проекта "
-                       "(-Preset rtx3060-next, как Play-VIctory.cmd)")
+                why = (tr("{0}: the RTX-optimized profile is this project's RTX 3060 12 GB reference (-Preset rtx3060-next, like Play-VIctory.cmd)", (what)))
             else:
                 profile = "rtx3060"
-                why = (f"{what}: профиль RTX 3060 12 GB (-Preset rtx3060-12gb); RTX-оптимизированному нужна сборка "
-                       "play (d3d12\\target\\play)")
+                why = (tr('{0}: the RTX 3060 12 GB profile (-Preset rtx3060-12gb); the RTX-optimized one needs the play build (d3d12\\target\\play)', (what)))
         else:
             profile = "balanced"
-            why = f"{what}: средний набор игры («Баланс»)"
-        factors.append({"label": "Видеокарта", "value": name + (f" ({what})" if what else ""), "effect": why,
+            why = tr('{0}: the game\'s medium set ("Balanced")', (what))
+        factors.append({"label": Msg('Graphics card'), "value": name + (f" ({what})" if what else ""), "effect": why,
                         "tone": "ok" if profile in ("rtx3060-next", "rtx3060", "balanced") else "warn"})
         if gpu.get("bandwidth_gbs"):
-            factors.append({"label": "Пропускная способность памяти",
-                            "value": f"{gpu['bandwidth_gbs']} ГБ/с ({gpu.get('memory_bus_bits')} бит)",
-                            "effect": "по NVML (шина × частота памяти); на выбор профиля не влияет", "tone": None})
+            factors.append({"label": Msg('Memory bandwidth'),
+                            "value": tr('{0} GB/s ({1} bit)', (gpu['bandwidth_gbs']), (gpu.get('memory_bus_bits'))),
+                            "effect": Msg('from NVML (bus × memory clock); does not affect the profile choice'), "tone": None})
         if gpu.get("laptop"):
             suggest["fps_cap"] = 30
-            factors.append({"label": "Ноутбук", "value": "да (" + str(gpu.get("laptop_why") or "") + ")",
-                            "effect": ("предлагается ограничение 30 кадров/с: меньше нагрев и шум; подключите "
-                                       "зарядку"), "tone": "warn"})
+            factors.append({"label": Msg('Laptop'), "value": Msg('yes (') + str(gpu.get("laptop_why") or "") + ")",
+                            "effect": (Msg('a 30 fps limit is suggested: less heat and noise; plug in the charger')), "tone": "warn"})
         if gpu.get("dlss_frame_generation") is False and gpu.get("dlss"):
-            factors.append({"label": "Генерация кадров DLSS", "value": "нет",
-                            "effect": "нужна RTX 40/50 (Ada или Blackwell по NVML): не предлагается", "tone": None})
+            factors.append({"label": Msg('DLSS frame generation', 1), "value": Msg('no'),
+                            "effect": Msg('RTX 40/50 is needed (Ada or Blackwell by NVML): not suggested'), "tone": None})
 
     measured = profile in ("rtx3060-next", "rtx3060") and bool(name) and "3060" in str(name)
     if not measured:
-        factors.append({"label": "Замеры", "value": "нет для этой карты",
-                        "effect": ("частота кадров не обещается: на измеренном ПК (RTX 3060 12 ГБ) кадр упирается в "
-                                   "один поток процессора, поэтому смотрите FPS сцены на странице «Мониторинг»"),
+        factors.append({"label": Msg('Measurements'), "value": Msg('none for this card'),
+                        "effect": (Msg('the frame rate is not promised: on the measured PC (RTX 3060 12 GB) the frame is bound by one CPU thread, so watch the scene FPS on the "Monitoring" page')),
                         "tone": "warn"})
 
     # The processor and the memory.
     cpu = caps.get("cpu") or {}
     threads = cpu.get("threads") or facts.get("threads")
     if threads:
-        factors.append({"label": "Процессор", "value": f"{cpu.get('name') or facts.get('cpu') or '—'}, "
-                                                       f"{cpu.get('cores') or facts.get('cores') or '—'} ядер / "
-                                                       f"{threads} потоков",
-                        "effect": f"подготовка шейдеров: до {safe_workers(threads, facts)} процессов сборки",
+        factors.append({"label": Msg('Processor'), "value": tr('{0}, {1} cores / {2} threads', (cpu.get('name') or facts.get('cpu') or '—'), (cpu.get('cores') or facts.get('cores') or '—'), (threads)),
+                        "effect": tr('shader preparation: up to {0} build processes', (safe_workers(threads, facts))),
                         "tone": None})
     if ram_gb is not None:
         tone = "ok" if ram_gb >= 30 else "bad"
-        factors.append({"label": "ОЗУ", "value": f"{gb_text(ram_gb, 0)} ГБ",
-                        "effect": ("Series S: около 27 ГБ выделяемой памяти на запуск; Series X (34 ГБ) — только с "
-                                   "48 ГБ и больше") if ram_gb < 48 else "хватает и для Series X (около 34 ГБ)",
+        factors.append({"label": Msg('RAM'), "value": tr('{0} GB', (gb_text(ram_gb, 0))),
+                        "effect": (Msg('Series S: about 27 GB of committable memory per launch; Series X (34 GB) only with 48 GB or more')) if ram_gb < 48 else Msg('enough for Series X too (about 34 GB)'),
                         "tone": tone})
 
     # Drives and screens.
     for drive in caps.get("drives") or []:
         free = _number(drive.get("free_gb"))
         if drive.get("kind") == "hdd":
-            warns.append(f"Диск {drive.get('drive')} — жёсткий диск (HDD): если на нём игра или кэш, мир будет "
-                         "подгружаться с задержками. Лучше SSD или NVMe.")
+            warns.append(tr('Drive {0} is a hard disk (HDD): if the game or the cache is on it, the world will load with delays. An SSD or NVMe is better.', (drive.get('drive'))))
         if free is not None and free < CACHE_DISK_LOW_GB:
-            warns.append(f"На диске {drive.get('drive')} свободно {gb_text(free)} ГБ: кэшу шейдеров нужно от 1,5 ГБ при "
-                         "первом запуске и больше с каждым новым местом (start-checks.ps1).")
+            warns.append(tr('Drive {0} has {1} GB free: the shader cache needs from 1.5 GB on the first launch and more with each new place (start-checks.ps1).', (drive.get('drive')), (gb_text(free))))
     displays = caps.get("displays") or []
     primary = next((d for d in displays if d.get("primary")), displays[0] if displays else None)
     if primary:
         refresh = primary.get("refresh_hz")
-        factors.append({"label": "Экран", "value": f"{primary.get('width')}×{primary.get('height')}, {refresh} Гц",
-                        "effect": "вывод Series S — 1920×1080, во весь экран рантайм масштабирует сам",
+        factors.append({"label": Msg('Display'), "value": tr('{0}×{1}, {2} Hz', (primary.get('width')), (primary.get('height')), (refresh)),
+                        "effect": Msg('Series S output is 1920×1080; in fullscreen the runtime scales it itself'),
                         "tone": None})
         for cap in (40, 30):
             if _fps_judder(cap, refresh):
-                warns.append(f"Ограничение {cap} кадров/с неравномерно ложится на {refresh} Гц (дрожание): "
-                             "выберите делитель частоты экрана.")
+                warns.append(tr("A {0} fps limit fits {1} Hz unevenly (judder): choose a divisor of the screen's refresh rate.", (cap), (refresh)))
                 break
     tier = PROFILE_TIERS.get(profile, profile)
     reason = why[:1].upper() + why[1:] + "."
@@ -1062,11 +1039,7 @@ def page_file_line(facts: dict, need_gb: float) -> str | None:
     grows = facts.get("page_auto") or any(p.get("grows") for p in pages)
     if free is None or free >= need_gb or not grows or not pages:
         return None
-    return (f"Файл подкачки управляется Windows и сейчас меньше, чем нужно игре (свободно {gb_text(free)} ГБ "
-            f"выделяемой памяти из нужных {gb_text(need_gb, 0)}): он вырастет во время игры, а это вызывает "
-            "подтормаживания. Фиксированный размер "
-            "задаётся в Windows вручную (Система → О системе → Дополнительные параметры системы → Быстродействие → "
-            "Виртуальная память); лаунчер его не меняет.")
+    return (tr('The page file is managed by Windows and is now smaller than the game needs ({0} GB of committable memory free of the {1} needed): it will grow during play, and that causes hitches. A fixed size is set in Windows by hand (System → About → Advanced system settings → Performance → Virtual memory); the launcher does not change it.', (gb_text(free)), (gb_text(need_gb, 0))))
 
 
 def programs_line(programs: list[dict], top: int = 5, least_mb: float = 300.0) -> str | None:
@@ -1079,11 +1052,11 @@ def programs_line(programs: list[dict], top: int = 5, least_mb: float = 300.0) -
     for program in chosen[:top]:
         size = program.get("private_mb") if program.get("private_mb") is not None else program.get("ws_mb")
         count = program.get("count", 1)
-        many = (f" ({count} {plural_ru(count, 'процесс', 'процесса', 'процессов')})" if isinstance(count, int)
+        many = (f" ({count} {plural_ru(count, *pl('process|processes', 1))})" if isinstance(count, int)
                 and count > 1 else "")
-        parts.append(f"{program['name']}{many} {gb_text(size / 1024)} ГБ")
-    return ("Что можно закрыть: больше всего памяти сейчас у " + ", ".join(parts) +
-            ". Лаунчер ничего не закрывает: закройте сами то, что не нужно во время игры.")
+        parts.append(tr('{0}{1} {2} GB', (program['name']), (many), (gb_text(size / 1024))))
+    return (Msg('What can be closed: the most memory now is used by ') + ", ".join(parts) +
+            Msg('. The launcher closes nothing: close what you do not need during play yourself.'))
 
 
 def warnings_for(core, base: dict | None, settings: dict, console: str, memory: dict | None, drives: list | None,
@@ -1118,22 +1091,19 @@ def warnings_for(core, base: dict | None, settings: dict, console: str, memory: 
 def memory_advice(memory: dict | None, console: str, game_runs: bool) -> str:
     """The line under the "who holds memory" table."""
     need_commit, need_ram = NEED_COMMIT_GB[console], NEED_RAM_GB[console]
-    head = (f"Игре ({CONSOLE_NAMES[console]}) нужно около {gb_text(need_commit, 0)} ГБ свободной выделяемой памяти "
-            "(ОЗУ плюс файл подкачки) и "
-            f"{gb_text(need_ram, 0)} ГБ свободной ОЗУ.")
-    tail = " Лаунчер ничего не закрывает и файл подкачки не меняет."
+    head = (tr('The game ({0}) needs about {1} GB of free committable memory (RAM plus page file) and {2} GB of free RAM.', (CONSOLE_NAMES[console]), (gb_text(need_commit, 0)), (gb_text(need_ram, 0))))
+    tail = Msg(' The launcher closes nothing and does not change the page file.')
     if not memory:
         return head + tail
     # To the tenth they are shown with, as the core compares them: 16.98 GB of 17 is "17,0", which is enough.
     commit, ram = round(memory["commit_free_mb"] / 1024, 1), round(memory["ram_free_mb"] / 1024, 1)
-    now = f" Сейчас свободно {gb_text(commit)} ГБ выделяемой памяти и {gb_text(ram)} ГБ ОЗУ"
+    now = tr(' Now {0} GB of committable memory and {1} GB of RAM are free', (gb_text(commit)), (gb_text(ram)))
     if game_runs:
-        return head + now + " — уже с памятью запущенной игры." + tail
+        return head + now + Msg(' — already with the memory of the running game.') + tail
     missing = round(max(need_commit - commit, need_ram - ram), 1)
     if missing > 0:
-        return head + now + f": не хватает около {gb_text(missing)} ГБ. Закройте сами программы из списка, " \
-            "которые не нужны во время игры." + tail
-    return head + now + ": этого хватает." + tail
+        return head + now + tr(': about {0} GB short. Close the programs from the list that you do not need during play yourself.', (gb_text(missing))) + tail
+    return head + now + Msg(': that is enough.') + tail
 
 
 # ---------------------------------------------------------------- the sampler
@@ -1170,7 +1140,7 @@ class Sampler:
             child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      stdin=subprocess.DEVNULL, creationflags=common.NO_WINDOW)
         except OSError as err:
-            self._child_failed(f"nvidia-smi не запустился: {err.strerror or err}")
+            self._child_failed(tr('nvidia-smi did not start: {0}', (err.strerror or err)))
             return
         common.kill_with_launcher(child)    # it polls the card every second: it must end with the launcher
         with self._child_lock:
@@ -1195,7 +1165,7 @@ class Sampler:
         self._failures += 1
         self._restart_at = time.monotonic() + delay
         with self.lock:
-            self._smi_why = f"{why}; новая попытка через {int(delay)} с"
+            self._smi_why = tr('{0}; next try in {1} s', (why), (int(delay)))
 
     def _watch_child(self) -> None:
         """Starts the child when due, and notices one that ended."""
@@ -1211,7 +1181,7 @@ class Sampler:
         if code is not None:
             with self._child_lock:
                 self._child = None
-            self._child_failed(f"nvidia-smi завершился (код {code})")
+            self._child_failed(tr('nvidia-smi exited (code {0})', (code)))
 
     def _stop_child(self) -> None:
         with self._child_lock:
@@ -1273,7 +1243,7 @@ class Sampler:
         sample["cpu_busiest"] = max(known) if known else None
         sample["cpu_cores"] = cores
         if total is None:
-            why["cpu_percent"] = WHY_NOT_WINDOWS if not common.WINDOWS else "первый замер: загрузка видна со второй секунды"
+            why["cpu_percent"] = WHY_NOT_WINDOWS if not common.WINDOWS else Msg('first measurement: load shows from the second second')
         sample["cpu_temp_c"] = None
         memory = common.memory_status()
         if memory:
@@ -1298,7 +1268,7 @@ class Sampler:
             game = game_numbers(self.read_status(), now * 1000)
         except Exception:   # a status file of a newer runtime must not stop the sampler; no traceback: once a
             # second it would fill the console, and the page says only that the file did not read
-            game, why["game"] = None, "файл состояния игры не прочитался"
+            game, why["game"] = None, Msg("the game's status file could not be read")
         sample["game"] = game
         if game is None:
             why.setdefault("game", WHY_NO_GAME)
@@ -1385,7 +1355,7 @@ def _read_facts(ctx, slow_allowed: bool) -> tuple[dict | None, str | None]:
             found = _read_facts_fast(ctx)
             if facts_usable(found):
                 return found, None
-            error = "реестр и счётчики Windows не ответили"
+            error = Msg('the registry and Windows counters did not answer')
         except Exception as err:   # an odd registry or ctypes failure: the PowerShell reading is the fallback
             error = f"{type(err).__name__}: {err}"
     else:
@@ -1396,7 +1366,7 @@ def _read_facts(ctx, slow_allowed: bool) -> tuple[dict | None, str | None]:
             found = dict(found)
             found.update(source="powershell", read_at=time.time())
             return found, None
-        error = (error or "") + "; PowerShell (Get-CimInstance) тоже не ответил"
+        error = (error or "") + Msg('; PowerShell (Get-CimInstance) did not answer either')
     return None, error
 
 
@@ -1485,7 +1455,7 @@ def _console_of(ctx, asked: str | None) -> str:
     """The console a warning is about: the one asked for, else the Graphics page's current one, else Series S."""
     if asked:
         if asked.casefold() not in CONSOLES:
-            raise ApiError("Параметр «console»: series-s или series-x.")
+            raise ApiError(Msg('Parameter "console": series-s or series-x.'))
         return asked.casefold()
     config = ctx.module("config")
     if config is not None and hasattr(config, "describe"):
@@ -1554,18 +1524,18 @@ def run_probe(ctx) -> tuple[dict | None, str | None]:
     if not common.WINDOWS:
         return None, WHY_NOT_WINDOWS
     if not _may_spawn(ctx):
-        return None, "в тестовом режиме лаунчера зонд не запускается"
+        return None, Msg("the probe is not run in the launcher's test mode")
     code, out = common.quiet_run([sys.executable, "-I", PROBE], timeout=PROBE_TIMEOUT_S)
     if code is None:
-        return None, f"зонд не ответил за {PROBE_TIMEOUT_S:.0f} с"
+        return None, tr('the probe did not answer within {0:.0f} s', (PROBE_TIMEOUT_S))
     if code != 0:
-        return None, f"зонд закончился с кодом {code}"
+        return None, tr('the probe exited with code {0}', (code))
     try:
         import json
         data = json.loads(out)
     except ValueError:
-        return None, "зонд ответил не JSON"
-    return (data, None) if isinstance(data, dict) else (None, "зонд ответил не объект")
+        return None, Msg('the probe did not answer with JSON')
+    return (data, None) if isinstance(data, dict) else (None, Msg('the probe did not answer with an object'))
 
 
 def refresh_capabilities(ctx) -> dict | None:
@@ -1611,9 +1581,8 @@ def _caps_answer(ctx) -> dict:
     threads = (found or {}).get("threads")
     workers = {"count": safe_workers(threads, found), "threads": threads,
                "commit_free_gb": (found or {}).get("commit_free_gb"),
-               "rule": "логических процессоров − 2, не больше 14, и не больше (свободно выделяемой памяти − 3 ГБ) / "
-                       "1 ГБ: процесс сборки шейдеров берёт до 0,9 ГБ (Shader Center, shaders.py Governor)"}
-    return {"capabilities": caps, "error": None if caps else (error or "возможности ещё не прочитаны"),
+               "rule": Msg('logical processors − 2, at most 14, and at most (free committable memory − 3 GB) / 1 GB: a shader build process takes up to 0.9 GB (Shader Center, shaders.py Governor)')}
+    return {"capabilities": caps, "error": None if caps else (error or Msg('capabilities not read yet')),
             "reading": busy, "read_at": at or None, "explain": explained, "play_build": play,
             "tiers": PROFILE_TIERS, "names": PROFILE_NAMES, "workers": workers}
 
@@ -1624,14 +1593,14 @@ def optimize(ctx, apply: bool) -> dict:
     answer = _caps_answer(ctx)
     explained = answer["explain"]
     if explained is None:
-        raise ApiError("Сведения об этом ПК ещё не собраны: подождите несколько секунд.", status=409)
+        raise ApiError(Msg('Information about this PC has not been collected yet: wait a few seconds.'), status=409)
     result = {"explain": explained, "applied": False}
     if apply:
         if explained["blockers"]:
-            raise ApiError("Этот ПК не отвечает требованиям рантайма: " + " ".join(explained["blockers"]), status=409)
+            raise ApiError(Msg("This PC does not meet the runtime's requirements: ") + " ".join(explained["blockers"]), status=409)
         config = ctx.module("config")
         if config is None:
-            raise ApiError("Раздел «Графика» не загрузился: профиль не из чего выбрать.", status=503)
+            raise ApiError(Msg('The "Graphics" section did not load: there is nothing to choose a profile from.'), status=503)
         state = config.choose_profile(ctx, explained["profile"])
         cap = explained["suggest"].get("fps_cap")
         variants = (getattr(config, "PROFILES_BY_ID", {}).get(explained["profile"]) or {}).get("variants") or {}
@@ -1644,16 +1613,16 @@ def optimize(ctx, apply: bool) -> dict:
     return result
 
 
-SENSORS = (("cpu_percent", "Загрузка процессора", "NtQuerySystemInformation, раз в секунду"),
-           ("cpu_temp_c", "Температура процессора", ""),
-           ("ram", "ОЗУ и выделяемая память", "GlobalMemoryStatusEx, раз в секунду"),
-           ("gpu_percent", "Загрузка видеокарты", "nvidia-smi, раз в секунду"),
-           ("vram_used_mb", "Видеопамять", "nvidia-smi, раз в секунду"),
-           ("gpu_temp_c", "Температура видеокарты", "nvidia-smi"),
-           ("gpu_power_w", "Питание видеокарты", "nvidia-smi"),
-           ("gpu_fan_percent", "Вентилятор видеокарты", "nvidia-smi"),
-           ("gpu_clock_mhz", "Частота видеокарты", "nvidia-smi"),
-           ("game", "Показатели игры", "run-status.json, который игра пишет раз в секунду"))
+SENSORS = (("cpu_percent", Msg('CPU load', 1), Msg('NtQuerySystemInformation, once a second')),
+           ("cpu_temp_c", Msg('CPU temperature'), ""),
+           ("ram", Msg('RAM and committable memory'), Msg('GlobalMemoryStatusEx, once a second')),
+           ("gpu_percent", Msg('GPU load'), Msg('nvidia-smi, once a second')),
+           ("vram_used_mb", Msg('Video memory'), Msg('nvidia-smi, once a second')),
+           ("gpu_temp_c", Msg('GPU temperature'), "nvidia-smi"),
+           ("gpu_power_w", Msg('GPU power'), "nvidia-smi"),
+           ("gpu_fan_percent", Msg('GPU fan'), "nvidia-smi"),
+           ("gpu_clock_mhz", Msg('GPU clock'), "nvidia-smi"),
+           ("game", Msg('Game metrics'), Msg('run-status.json, which the game writes once a second')))
 
 
 def sensors(sample: dict | None) -> list[dict]:
@@ -1662,7 +1631,7 @@ def sensors(sample: dict | None) -> list[dict]:
     rows = []
     for key, name, source in SENSORS:
         if sample is None:
-            reason = WHY_CPU_TEMP if key == "cpu_temp_c" else "сбор данных ещё не начался"
+            reason = WHY_CPU_TEMP if key == "cpu_temp_c" else Msg('data collection has not started yet')
         else:
             reason = why.get(key)
         rows.append({"id": key, "name": name, "ok": reason is None, "source": source, "why": reason})
@@ -1688,7 +1657,7 @@ def routes(ctx) -> dict:
         found = facts(ctx)
         with _lock:
             error, busy, at = _facts["error"], _facts["busy"], _facts["at"]
-        return {"facts": found, "error": None if found else (error or "сведения ещё собираются"),
+        return {"facts": found, "error": None if found else (error or Msg('information is still being collected')),
                 "refreshing": busy, "read_at": at or None, "recommended": _recommendation(found, ctx),
                 "sensors": sensors(latest())}
 
@@ -1697,12 +1666,12 @@ def routes(ctx) -> dict:
 
     def post_refresh_capabilities(_body: dict) -> dict:
         def work(progress):
-            progress(None, None, "Опрос DXGI, Direct3D 12, NVML, дисков и экранов…")
+            progress(None, None, Msg('Querying DXGI, Direct3D 12, NVML, drives and displays…'))
             refresh_capabilities(ctx)
             ctx.changed("hardware")
             answer = _caps_answer(ctx)
             return {"ok": answer["capabilities"] is not None, "error": answer["error"]}
-        return {"job": ctx.jobs.start("hardware-probe", work, title="Проверка возможностей ПК", quiet=True)}
+        return {"job": ctx.jobs.start("hardware-probe", work, title=Msg('PC capability check'), quiet=True)}
 
     def post_optimize(body: dict) -> dict:
         return optimize(ctx, common.arg_bool(body, "apply", False))

@@ -271,3 +271,39 @@
   flex-wrap: wrap;
   gap: var(--s-2);
 }
+
+/* ------------------------------------------------------------------ runtimes */
+
+.page-settings .runtimes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.page-settings .runtime--active {
+  outline: 1px solid rgb(var(--accent-rgb) / 0.6);
+  outline-offset: -1px;
+}
+
+.page-settings .runtime__notes {
+  margin: var(--s-3) 0 0;
+  padding-left: var(--s-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.page-settings .runtime__problem strong {
+  font-weight: 600;
+}
+
+.page-settings .runtime__actions {
+  margin-top: var(--s-3);
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.page-settings .section__actions .row {
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}

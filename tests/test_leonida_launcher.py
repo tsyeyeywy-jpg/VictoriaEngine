@@ -5,6 +5,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -140,8 +141,14 @@ class CommandTests(unittest.TestCase):
                          ["-Preset", "rtx3060", "-Dlss", "performance"])
         self.assertEqual(launcher.normalise({"preset": "rtx2060"})["preset"], "")
         self.assertEqual(set(launcher.PRESET_LABELS), set(launcher.CHOICES["preset"]))
+        # Every preset the Settings page offers is one the script takes. The script may know more: rtx3060-next is
+        # the VICTORA launcher's (launcher/victora/backend/config.py), not this page's.
         text = (ROOT / "scripts" / "play-d3d12.ps1").read_text(encoding="utf-8")
-        self.assertIn("[ValidateSet('', 'rtx3060', 'rtx3060-stable', 'rtx3060-12gb')][string]$Preset", text)
+        accepted = re.search(r"\[ValidateSet\(([^)]*)\)\]\[string\]\$Preset", text)
+        self.assertIsNotNone(accepted, "play-d3d12.ps1 lists its presets")
+        accepted = set(re.findall(r"'([^']*)'", accepted.group(1)))
+        self.assertLessEqual(set(launcher.CHOICES["preset"]), accepted)
+        self.assertIn("rtx3060-next", accepted)
 
     @unittest.skipIf(not (ROOT / "scripts" / "play-d3d12.ps1").is_file(), "needs scripts\\play-d3d12.ps1 of a full Leonida Continued checkout")
     def test_the_stable_profile_is_one_preset_and_never_captures(self):
@@ -155,7 +162,7 @@ class CommandTests(unittest.TestCase):
         # The stretch of before is still a preset of the Settings page.
         self.assertIn("rtx3060-stable", launcher.CHOICES["preset"])
         self.assertIn(launcher.STABLE_PRESET, launcher.CHOICES["preset"])
-        self.assertEqual(launcher.STABLE_BUTTON, "RTX 3060 — чёткие стабильные 20 FPS")
+        self.assertEqual(launcher.STABLE_BUTTON, 'RTX 3060 — sharp, stable 20 FPS')
         text = (ROOT / "scripts" / "play-d3d12.ps1").read_text(encoding="utf-8")
         self.assertIn("$Measure", text)
 
@@ -198,7 +205,7 @@ class CommandTests(unittest.TestCase):
             launcher.prepare_command(settings(), windows=False)
         for script in ("scripts/play-d3d12.ps1", "d3d12/scripts/play-nvidia.ps1"):
             self.assertIn("$PrepareOnly", (ROOT / script).read_text(encoding="utf-8"), script)
-        self.assertTrue(launcher.verdict_text("prepared", 0, None).startswith("Кэш подготовлен"))
+        self.assertTrue(launcher.verdict_text("prepared", 0, None).startswith("Cache prepared"))
         self.assertFalse(launcher.got_going("prepared", None))   # no run: nothing to remember as one that worked
 
     def test_linux_command(self):
@@ -264,23 +271,23 @@ class StagesTests(unittest.TestCase):
         mark = launcher.parse_mark("@leonida progress stage=pipelines done=120 total=721 left=95")
         self.assertEqual(launcher.progress_of(mark), (120, 721, 95))
         self.assertEqual(launcher.progress_text("pipelines", 120, 721, 95),
-                         "120 из 721 конвейеров (PSO) (16%), осталось около 1 мин 35 с")
+                         "120 of 721 pipelines (PSO) (16%), about 1 min 35 s left")
         # The first line of a stage has no time yet, and the last one none left.
         self.assertEqual(launcher.progress_of(launcher.parse_mark("@leonida progress stage=pipelines done=0 total=721")),
                          (0, 721, None))
         self.assertEqual(launcher.progress_of(launcher.parse_mark("@leonida progress stage=pipelines done=5 total=9 left=")),
                          (5, 9, None))
-        self.assertEqual(launcher.progress_text("pipelines", 721, 721, 0), "721 из 721 конвейеров (PSO) (100%)")
-        self.assertEqual(launcher.progress_text("shaders", 25000, None, None), "25000 шейдеров в кэше")
+        self.assertEqual(launcher.progress_text("pipelines", 721, 721, 0), "721 of 721 pipelines (PSO) (100%)")
+        self.assertEqual(launcher.progress_text("shaders", 25000, None, None), "25000 shaders in cache")
         self.assertIsNone(launcher.progress_of({"stage": "run", "pid": "7"}))
         self.assertEqual([launcher.duration_text(s) for s in (0, 59.4, 60, 185, 3725)],
-                         ["0 с", "59 с", "1 мин 00 с", "3 мин 05 с", "1 ч 02 мин"])
+                         ["0 s", "59 s", "1 min 00 s", "3 min 05 s", "1 h 02 min"])
 
     @unittest.skipIf(not (ROOT / "scripts" / "play-d3d12.ps1").is_file(), "needs scripts\\play-d3d12.ps1 of a full Leonida Continued checkout")
     def test_the_stages_are_the_six_of_a_start_in_order(self):
         self.assertEqual([name for name, _ in launcher.STAGES],
                          ["check", "build", "shaders", "pipelines", "start", "run"])
-        self.assertEqual(launcher.STAGE_NAMES["pipelines"], "Компиляция шейдеров")
+        self.assertEqual(launcher.STAGE_NAMES["pipelines"], 'Shader compilation')
         # Every stage the scripts name is one the page has.
         for script in ("scripts/play-d3d12.ps1", "d3d12/scripts/play-nvidia.ps1"):
             text = (ROOT / script).read_text(encoding="utf-8")
@@ -301,37 +308,37 @@ class StagesTests(unittest.TestCase):
 
     def test_what_the_game_says_of_itself_while_it_runs(self):
         text = launcher.live_text(run_status())
-        self.assertIn("15.1 FPS, кадр 66 мс — игровая сцена", text)
-        self.assertIn("свободно commit 5.2 ГБ", text)
-        self.assertIn("VRAM 8.3 из 11.1 ГБ", text)
-        self.assertNotIn("в очереди", text)
+        self.assertIn("15.1 FPS, frame 66 ms — game scene", text)
+        self.assertIn("free commit 5.2 GB", text)
+        self.assertIn("VRAM 8.3 of 11.1 GB", text)
+        self.assertNotIn("in queue", text)
         # The title's logos draw 60 frames a second: that is said not to be the game's frame rate.
         logos = launcher.live_text(run_status(now={"fps": 60.0, "frame_ms": 16.7, "draws": 4, "scene": False}))
-        self.assertIn("60.0 FPS, кадр 17 мс — заставки и меню (это не FPS игры)", logos)
+        self.assertIn("60.0 FPS, frame 17 ms — cutscenes and menus (this is not game FPS)", logos)
         waiting = launcher.live_text(run_status(pipelines={"queued": 460},
                                                 memory={"commit_left_mb": 800, "card_used_mb": 0, "card_budget_mb": 0}))
-        self.assertIn("шейдеров (PSO) в очереди: 460", waiting)
-        self.assertIn("свободно commit 0.8 ГБ (мало!)", waiting)
-        self.assertIn("нет нового кадра уже 10 с", launcher.live_text(run_status(last_frame_age_ms=10200)))
+        self.assertIn("shaders (PSO) in queue: 460", waiting)
+        self.assertIn("free commit 0.8 GB (low!)", waiting)
+        self.assertIn("no new frame for 10 s", launcher.live_text(run_status(last_frame_age_ms=10200)))
         before = launcher.live_text({"phases": {"start": 0, "device": 900}, "phase": "device", "uptime_ms": 3000})
-        self.assertEqual(before, "Игра запускается: стадия «device», 3 с")
+        self.assertEqual(before, 'The game is starting: stage "device", 3 s')
 
     def test_how_a_start_ended_is_the_verdict_and_what_the_run_reached(self):
         ok = launcher.verdict_text("ok", 0, run_status())
-        self.assertTrue(ok.startswith("Успешный запуск. Дошла до стадии «scene» за 6 мин 40 с; сцена: средний 15.2 FPS, "
-                                      "медиана 15.6, 1% low 9.1, минимум 2.50; самый долгий кадр 400 мс"), ok)
+        self.assertTrue(ok.startswith('Successful launch. Reached stage "scene" in 6 min 40 s; scene: average 15.2 FPS, '
+                                      "median 15.6, 1% low 9.1, minimum 2.50; longest frame 400 ms"), ok)
         # A window that closed by itself with code 0 is not a start: the code alone said "exited normally".
         early = launcher.verdict_text("early", 76, run_status(uptime_ms=29000, ended="the title called exit",
                                                               scene={"frames": 0}))
-        self.assertTrue(early.startswith("Игра закрылась рано: запуск не состоялся (код 76). Дошла до стадии"), early)
-        self.assertIn("заставки и меню: средний", early)
-        self.assertIn("причина по данным игры: the title called exit", early)
-        self.assertEqual(launcher.verdict_text("no-frame", 76, None), "Игра закрылась до первого кадра (код 76)")
+        self.assertTrue(early.startswith("The game closed early: the launch did not happen (code 76). Reached stage"), early)
+        self.assertIn("cutscenes and menus: average", early)
+        self.assertIn("reason according to the game: the title called exit", early)
+        self.assertEqual(launcher.verdict_text("no-frame", 76, None), "The game closed before the first frame (code 76)")
         self.assertEqual(launcher.verdict_text("crashed", -2147483645, None),
-                         "Аварийное завершение: breakpoint (0x80000003)")
-        self.assertEqual(launcher.verdict_text("crashed", 70, None), "Аварийное завершение (код 70)")
-        self.assertEqual(launcher.verdict_text("closed", 0, None), "Игра закрыта (окно закрыто игроком)")
-        self.assertEqual(launcher.verdict_text("ok", 0, None, stopped=True), "Остановлено")
+                         "Crash: breakpoint (0x80000003)")
+        self.assertEqual(launcher.verdict_text("crashed", 70, None), "Crash (code 70)")
+        self.assertEqual(launcher.verdict_text("closed", 0, None), 'Game closed (the player closed the window)')
+        self.assertEqual(launcher.verdict_text("ok", 0, None, stopped=True), 'Stopped')
         # No verdict (the memory check stopped the start, an older script): the exit code's own words.
         self.assertEqual(launcher.verdict_text("", 75, None), "Not started: not enough memory (code 75)")
         self.assertEqual(launcher.verdict_text("unknown", 0, None), "Exited normally (code 0)")
@@ -398,11 +405,11 @@ class ThisPcTests(unittest.TestCase):
         self.assertFalse(launcher.is_stable_card(two))
         self.assertFalse(launcher.is_stable_card(None))
         text = launcher.facts_text(self.FACTS)
-        self.assertIn("NVIDIA GeForce RTX 3060, 12 ГБ VRAM, драйвер 610.74", text)
-        self.assertIn("AMD Ryzen 7 5700X 8-Core Processor (16 потоков)", text)
-        self.assertIn("ОЗУ 32 ГБ, свободно 16.9", text)
-        self.assertIn("commit свободно 27.2 из 50.0 ГБ (файл подкачки 18.2 ГБ, системный)", text)
-        self.assertEqual(launcher.facts_text(None), "Сведения о системе не получены")
+        self.assertIn("NVIDIA GeForce RTX 3060, 12 GB VRAM, driver 610.74", text)
+        self.assertIn("AMD Ryzen 7 5700X 8-Core Processor (16 threads)", text)
+        self.assertIn("RAM 32 GB, 16.9 free", text)
+        self.assertIn("commit 27.2 free of 50.0 GB (page file 18.2 GB, system-managed)", text)
+        self.assertEqual(launcher.facts_text(None), 'System information was not received')
         self.assertEqual(launcher.parse_facts(json.dumps(self.FACTS))["threads"], 16)
         self.assertIsNone(launcher.parse_facts("not json"))
         self.assertIsNone(launcher.parse_facts(""))
@@ -412,21 +419,21 @@ class ThisPcTests(unittest.TestCase):
         # Enough of everything but RAM for a start that never pages (as on that day's evening).
         calm = launcher.facts_warnings(self.FACTS, options)
         self.assertEqual(len(calm), 1, calm)
-        self.assertIn("16.9 ГБ ОЗУ из желательных 17", calm[0])
+        self.assertIn("16.9 GB of RAM free of the desirable 17", calm[0])
         # The morning of the same day: 20.2 GB of commit free, and the run took 26.
         morning = launcher.facts_warnings(self.facts(commit_free_gb=20.2, ram_free_gb=18.7), options)
         self.assertEqual(len(morning), 1)
-        self.assertIn("Мало свободного commit", morning[0])
-        self.assertIn("20.2 ГБ, игре нужно около 27 ГБ", morning[0])
-        self.assertIn("на 6.8 ГБ", morning[0])
+        self.assertIn("Little free commit", morning[0])
+        self.assertIn("20.2 GB, the game needs about 27 GB", morning[0])
+        self.assertIn("using 6.8 GB", morning[0])
         # Series X asks for more.
-        self.assertIn("около 34 ГБ", launcher.facts_warnings(self.FACTS, options, "series-x")[0])
+        self.assertIn("about 34 GB", launcher.facts_warnings(self.FACTS, options, "series-x")[0])
         tight = self.facts(ram_free_gb=4.0, vram_used_gb=7.0,
                            drives=[{"drive": "C:", "free_gb": 2.1}, {"drive": "D:", "free_gb": 3.0}])
         text = "\n".join(launcher.facts_warnings(tight, options))
-        self.assertIn("Свободно всего 4.0 ГБ ОЗУ", text)
-        self.assertIn("На диске D: (кэш и сохранения) свободно 3.0 ГБ", text)
-        self.assertIn("Свободно 5.0 ГБ видеопамяти из 12", text)
+        self.assertIn("Only 4.0 GB of RAM free", text)
+        self.assertIn("Drive D: (cache and saves) has 3.0 GB free", text)
+        self.assertIn("5.0 GB of video memory free of 12", text)
         self.assertEqual(launcher.facts_warnings(None, options), [])
 
     def test_the_data_folder_must_be_writable(self):
@@ -436,7 +443,7 @@ class ThisPcTests(unittest.TestCase):
             self.assertEqual(os.listdir(os.path.join(tmp, "new", "data")), [])     # the probe is gone
             blocked = os.path.join(tmp, "file")
             Path(blocked).write_text("x", encoding="utf-8")
-            self.assertIn("Папка данных недоступна", launcher.data_dir_problem(os.path.join(blocked, "data")))
+            self.assertIn("The data folder is not available", launcher.data_dir_problem(os.path.join(blocked, "data")))
 
 
 class CacheTests(unittest.TestCase):
@@ -464,8 +471,8 @@ class CacheTests(unittest.TestCase):
             os.utime(new_empty, (now - 5, now - 5))        # just made, not yet written: left alone
             found = dict(launcher.damaged_cache_files(str(cache), now=now))
             self.assertEqual(set(found), {str(empty), str(cut), str(cut_named)})
-            self.assertEqual(found[str(empty)], "пустой файл")
-            self.assertEqual(found[str(cut)], "остаток прерванной записи")
+            self.assertEqual(found[str(empty)], 'empty file')
+            self.assertEqual(found[str(cut)], 'the remains of an interrupted write')
             self.assertEqual(launcher.cache_dir({"data_dir": str(Path(tmp, "data"))}), str(cache))
             outside = Path(tmp, "elsewhere.bin")
             outside.write_bytes(b"not the cache's")

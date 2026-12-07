@@ -163,7 +163,7 @@ class ModsTests(Base):
         self.assertEqual(by["c_camera"]["camera"]["view_mode"], "first_person")
         self.assertEqual(len(data["errors"]), 1)
         self.assertEqual(data["errors"][0]["folder"], "d_broken")
-        self.assertIn("не JSON", data["errors"][0]["text"])
+        self.assertIn("not JSON", data["errors"][0]["text"])
         self.assertEqual(data["counts"], {"total": 3, "enabled": 2, "broken": 1, "lua": 1, "lua_enabled": 1,
                                           "swaps_active": 0, "conflicts": 0})
         self.assertEqual(data["folder"], os.path.abspath(self.mods))
@@ -345,7 +345,7 @@ class SavesTests(SavesBase):
             f.write(b"\x09\x00\x00\x00x")
         gone = next(c for c in self.call("GET", "saves/list")["containers"] if c["folder"].startswith("Gone~"))
         self.assertEqual(gone["status"], "broken")
-        self.assertIn("манифест", gone["note"])
+        self.assertIn("manifest", gone["note"])
 
     def test_backup_of_one_and_of_all(self):
         one = self.wait(self.call("POST", "saves/backup", {"id": self.player}))
@@ -399,8 +399,8 @@ class SavesTests(SavesBase):
         with open(os.path.join(self.backups, "junk.zip"), "wb") as f:
             f.write(b"not a zip")
         rows = {b["name"]: b for b in self.call("GET", "saves/list")["backups"]}
-        self.assertIn("лишняя запись", rows["evil.zip"]["error"])
-        self.assertIn("не ZIP", rows["junk.zip"]["error"])
+        self.assertIn("extra entry", rows["evil.zip"]["error"])
+        self.assertIn("not a ZIP", rows["junk.zip"]["error"])
         before = self.tree()
         self.refused("POST", "saves/restore", {"name": "evil.zip", "confirm": True}, 400)
         self.refused("POST", "saves/restore", {"name": "junk.zip", "confirm": True}, 400)
@@ -440,11 +440,11 @@ class SavesTests(SavesBase):
         view = self.call("GET", "saves/blob", {"id": self.player, "index": "0"})
         self.assertTrue(view["hexdump"].startswith("00000000  41 53 41 56"))
         self.assertEqual((view["kind"], view["packed"], view["editable"]), ("asav", False, False))
-        self.assertIn("контрольная сумма", view["explanation"])
+        self.assertIn("checksum", view["explanation"])
         self.assertEqual(view["fields"]["slot"], "slot")
         packed = self.call("GET", "saves/blob", {"id": self.story, "index": "0"})
         self.assertTrue(packed["packed"])
-        self.assertIn("Правка не поддерживается", packed["explanation"])
+        self.assertIn("Editing is not supported", packed["explanation"])
         self.refused("GET", "saves/blob", {"id": self.player, "index": "7"}, 404)
         self.refused("GET", "saves/blob", {"id": self.player, "index": "-1"}, 400)
 
@@ -513,7 +513,7 @@ class RunningTests(SavesBase):
         before = self.tree()
         for action, body in self.bodies(backup):
             error = self.refused("POST", action, body, 409)
-            self.assertTrue(error.message.startswith("Игра запущена"), error.message)
+            self.assertTrue(error.message.startswith("The game is running"), error.message)
         self.assertEqual(self.tree(), before)
 
     def write_status(self, **changes):
@@ -559,7 +559,7 @@ class RunningTests(SavesBase):
         before = self.tree()
         for action, body in self.bodies(backup):
             error = self.refused("POST", action, body, 409)
-            self.assertTrue(error.message.startswith("Идёт подготовка шейдеров"), error.message)
+            self.assertTrue(error.message.startswith('Shader preparation is running'), error.message)
         self.assertEqual(self.tree(), before)
         self.assertEqual(self.call("GET", "status"), {"game_running": False, "busy": True, "running_reason": "prepare"})
         state = library.state(self.ctx)

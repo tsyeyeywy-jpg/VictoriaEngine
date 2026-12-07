@@ -183,7 +183,7 @@ class PictureTest(Isolated):
             appearance.MAX_PICTURE = 64
             kind, problem = appearance.picture_check(path)
             self.assertIsNone(kind)
-            self.assertIn("МБ", problem)
+            self.assertIn('MB', problem)
             with self.assertRaises(ApiError):
                 appearance.set_picture(self.ctx, path)
         finally:
@@ -316,13 +316,13 @@ class AboutTest(Isolated):
     @unittest.skipIf(not os.path.isfile(os.path.join(REPO, "d3d12", "README.md")), "the credits are read from the runtime README of the full Leonida Continued checkout")
     def test_licence_credits_and_statement(self):
         info = appearance.about(self.ctx)
-        self.assertEqual(info["launcher"]["version"], "1.0.0")
-        self.assertEqual(appearance.VERSION, "1.0.0")
+        self.assertEqual(info["launcher"]["version"], "1.1.0")
+        self.assertEqual(appearance.VERSION, "1.1.0")
         self.assertEqual(info["licence"]["id"], "GPL-3.0-or-later")
         self.assertIn("GNU General Public License", info["licence"]["notice"])
         self.assertTrue(info["licence"]["present"])
-        self.assertIn("не связан с издателем", info["unofficial"])
-        self.assertTrue(any("ничего не скачивает" in line for line in info["what_it_is"]))
+        self.assertIn("not affiliated with", info["unofficial"])
+        self.assertTrue(any("downloads nothing" in line for line in info["what_it_is"]))
         text = " ".join(item["text"] for item in info["credits"])
         # The original Leonida project and its author, the runtime's direct origin, the VIctory tree, NVIDIA.
         for name in ("NotRexed", "trustno1-coder/VIctory-NVIDIA", "Marvisak", "avatarmanz/VIctory-7900XTX",
@@ -333,8 +333,8 @@ class AboutTest(Isolated):
         self.assertEqual(sources, {"README.md", "d3d12/README.md", "tools/leonida_launcher.py"})
         # What the About page says of itself is true: one download exists, and the server answers this PC's
         # requests that carry this run's token (not only the window it opened).
-        self.assertTrue(any("DLSS" in line and "исключение" in line for line in info["what_it_is"]))
-        self.assertTrue(any("токен" in line for line in info["what_it_is"]))
+        self.assertTrue(any("DLSS" in line and "exception" in line for line in info["what_it_is"]))
+        self.assertTrue(any("token" in line for line in info["what_it_is"]))
         self.assertFalse(any("лишь окну" in line for line in info["what_it_is"]))
         for item in info["credits"]:
             for link in item["links"]:
@@ -406,7 +406,7 @@ class CompileWatchTest(unittest.TestCase):
         notice = watch.feed(snapshot(1, "start"), 95)
         self.assertIsNotNone(notice)
         self.assertEqual(notice["seconds"], 94)
-        self.assertIn("1 мин 34 с", notice["text"])
+        self.assertIn("1 min 34 s", notice["text"])
         self.assertIsNone(watch.feed(snapshot(1, "run"), 96))
         self.assertIsNone(watch.feed(snapshot(1, "run", busy=False, fine=True), 300))
 
@@ -423,7 +423,7 @@ class CompileWatchTest(unittest.TestCase):
         self.assertIsNone(watch.feed(snapshot(3, "pipelines", busy=False, kind="prepare", fine=False), 60))
         watch.feed(snapshot(4, "shaders", kind="prepare"), 100)
         notice = watch.feed(snapshot(4, "pipelines", busy=False, kind="prepare", fine=True), 200)
-        self.assertEqual(notice["title"], "Шейдеры подготовлены")
+        self.assertEqual(notice["title"], 'Shaders prepared')
         # A start that ended in its compile says nothing here (the runner tells how it ended).
         watch.feed(snapshot(5, "shaders"), 300)
         self.assertIsNone(watch.feed(snapshot(5, "shaders", busy=False, fine=False), 400))

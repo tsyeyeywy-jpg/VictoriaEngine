@@ -5,30 +5,32 @@
 // history, the picture the run makes, this PC, and the launcher's output. Everything shown comes from the backend
 // (backend/runner.py and, through it, config.py and hardware.py); where there is no number the em dash says why.
 
+import { t, pl } from "../i18n.js";
+
 const CONSOLE_NAMES = { "series-s": "Series S", "series-x": "Series X" };
 const CONSOLES = [
   { value: "series-s", label: "Series S",
-    hint: "Рендер 1280×720, вывод 1920×1080 через DLSS; нужно около 27 ГБ выделяемой памяти (ОЗУ плюс файл подкачки)" },
+    hint: t("Render 1280×720, output 1920×1080 through DLSS; needs about 27 GB of committable memory (RAM plus page file)") },
   { value: "series-x", label: "Series X",
-    hint: "Вывод 2560×1440, намного тяжелее: около 34 ГБ выделяемой памяти; на ПК с 32 ГБ ОЗУ её не хватало" },
+    hint: t("Output 2560×1440, much heavier: about 34 GB of committable memory; a PC with 32 GB of RAM did not have enough") },
 ];
 const SCALED_BY = {
-  presenter: "рантайм (бикубический фильтр)", system: "Windows", dxgi: "Windows (DXGI)", nobody: "не нужно (1:1)",
+  presenter: t("runtime (bicubic filter)"), system: "Windows", dxgi: "Windows (DXGI)", nobody: t("not needed (1:1)"),
 };
 const STAGE_WORDS = {
-  done: "готово", active: "идёт", pending: "впереди", skipped: "не понадобился", failed: "ошибка",
-  stopped: "остановлен",
+  done: t("done"), active: t("running"), pending: t("ahead"), skipped: t("not needed"), failed: t("error"),
+  stopped: t("stopped"),
 };
 const STAGE_MARKS = { done: "check", skipped: "minus", failed: "x", stopped: "stop" };
 const DEFAULT_STAGES = [
-  { id: "check", title: "Проверка" }, { id: "build", title: "Сборка" }, { id: "shaders", title: "Кэш шейдеров" },
-  { id: "pipelines", title: "Сборка шейдеров" }, { id: "start", title: "Запуск" }, { id: "run", title: "Игра" },
+  { id: "check", title: t("Check", 1) }, { id: "build", title: t("Build") }, { id: "shaders", title: t("Shader cache") },
+  { id: "pipelines", title: t("Shader build") }, { id: "start", title: t("Launch") }, { id: "run", title: t("Game") },
 ];
 const DEFAULT_CAUSES = {
-  pipelines: "Сборка шейдеров", memory: "Память (подкачка)", submitting_thread: "Поток отправки (CPU)",
-  card: "Видеокарта", title: "Сама игра",
+  pipelines: t("Shader build"), memory: t("Memory (page file)"), submitting_thread: t("Submit thread (CPU)"),
+  card: t("Graphics card"), title: t("The game itself"),
 };
-const MENUS = "Заставки и меню (не FPS игры)";
+const MENUS = t("Cutscenes and menus (not game FPS)");
 const LOG_KEPT = 2000;
 const CHART_SPAN = 120;
 const BANNER_KINDS = { ok: "ok", warn: "warn", bad: "bad", info: "info" };
@@ -92,12 +94,12 @@ function summaryText(fmt, d) {
   const up = upscalerName(fmt, d.upscaler);
   parts.push([up ? up.charAt(0).toUpperCase() + up.slice(1) : null, sizes].filter(Boolean).join(" ") || fmt.DASH);
   if (d.dynamic_resolution) {
-    parts.push("динамическое разрешение");
+    parts.push(t("dynamic resolution"));
   }
-  parts.push(Number(d.fps_cap) > 0 ? `до ${d.fps_cap} кадров/с` : "без ограничения кадров");
-  parts.push(d.ray_tracing ? "с трассировкой лучей" : "без трассировки лучей");
+  parts.push(Number(d.fps_cap) > 0 ? t`up to ${d.fps_cap} fps` : t("no frame limit"));
+  parts.push(d.ray_tracing ? t("with ray tracing") : t("without ray tracing"));
   if (d.fullscreen === true) {
-    parts.push("во весь экран");
+    parts.push(t("fullscreen"));
   }
   return parts.join(" · ");
 }
@@ -126,12 +128,12 @@ function configModel(schema, cfg, stateConfig, facts, hardwareRec) {
     recommendedWhy = typeof rec.reason === "string" ? rec.reason : "";
   } else if (typeof c.recommended === "string") {
     recommended = c.recommended;
-    recommendedWhy = "Сделан для этой видеокарты.";
+    recommendedWhy = t("Made for this graphics card.");
   } else {
     const card = mainCard(facts);
     const made = card ? profiles.find((p) => p.card && card.name.toLowerCase().includes(p.card.toLowerCase())) : null;
     recommended = made ? made.id : null;
-    recommendedWhy = made ? "Сделан для этой видеокарты." : "";
+    recommendedWhy = made ? t("Made for this graphics card.") : "";
   }
   const consoleInfo = obj(obj(c.availability).console);
   return {
@@ -147,7 +149,7 @@ function configModel(schema, cfg, stateConfig, facts, hardwareRec) {
 
 export default {
   id: "home",
-  title: "Играть",
+  title: t("Play"),
   icon: "play",
   order: 10,
   mount(el, ctx) {
@@ -173,7 +175,7 @@ export default {
     };
     /** What a start runs, in one line: config's own summary lines when it gives them, else the short form. */
     const describeLine = (d) => (Array.isArray(d && d.summary) && d.summary.length
-      ? [...d.summary, ...(d.ray_tracing ? [] : ["без трассировки лучей"])].join(" · ")
+      ? [...d.summary, ...(d.ray_tracing ? [] : [t("without ray tracing")])].join(" · ")
       : summaryText(fmt, d));
     const runnerSlice = () => obj(model.state.runner);
     const runnerLoaded = () => {
@@ -190,22 +192,22 @@ export default {
 
     const art = h("img", { class: "home-hero__art", src: "/img/banner.svg", alt: "", decoding: "async" });
     const summaryEl = h("p", { class: "home-hero__summary" });
-    const playBtn = ui.button({ label: "ЗАПУСТИТЬ ИГРУ", icon: "play", kind: "primary", size: "xl",
+    const playBtn = ui.button({ label: t("PLAY"), icon: "play", kind: "primary", size: "xl",
       class: "home-hero__play", onClick: () => play(false) });
-    const stopBtn = ui.button({ label: "ОСТАНОВИТЬ", icon: "stop", kind: "danger-solid", size: "xl",
+    const stopBtn = ui.button({ label: t("STOP"), icon: "stop", kind: "danger-solid", size: "xl",
       class: "home-hero__play", onClick: () => stop() });
     stopBtn.hidden = true;
-    const consoleSelect = ui.select({ options: CONSOLES, ariaLabel: "Профиль консоли", placeholder: "Не выбран",
+    const consoleSelect = ui.select({ options: CONSOLES, ariaLabel: t("Console profile"), placeholder: t("Not selected"),
       onChange: (value) => choose({ console: value }) });
-    const profileSelect = ui.select({ options: [], ariaLabel: "Профиль ПК", placeholder: "Нет профилей",
+    const profileSelect = ui.select({ options: [], ariaLabel: t("PC profile"), placeholder: t("No profiles"),
       onChange: (value) => choose({ profile: value }) });
     const pickerNote = h("p", { class: "home-hero__note", hidden: true });
-    const prepareBtn = ui.button({ label: "Подготовить шейдеры", icon: "layers", kind: "secondary",
-      title: "Перевести шейдеры и собрать конвейеры заранее, не запуская игру", onClick: () => play(true) });
-    const goodBtn = ui.button({ label: "Последний рабочий профиль", icon: "history", kind: "ghost",
+    const prepareBtn = ui.button({ label: t("Prepare shaders"), icon: "layers", kind: "secondary",
+      title: t("Translate shaders and build pipelines ahead of time, without launching the game"), onClick: () => play(true) });
+    const goodBtn = ui.button({ label: t("Last working profile"), icon: "history", kind: "ghost",
       onClick: () => restoreGood() });
     goodBtn.hidden = true;
-    const graphicsBtn = ui.button({ label: "Настройки графики", icon: "sliders", kind: "ghost",
+    const graphicsBtn = ui.button({ label: t("Graphics settings"), icon: "sliders", kind: "ghost",
       onClick: () => ctx.go("graphics") });
 
     const picker = (label, control) => {
@@ -221,15 +223,15 @@ export default {
       h("div", { class: "home-hero__content" },
         h("img", { class: "home-hero__wordmark", src: "/img/wordmark.svg", alt: "VICTORA", decoding: "async" }),
         h("p", { class: "home-hero__eyebrow" }, "Grand Theft Auto VI · Xbox Series S/X"),
-        h("h1", { class: "home-hero__title", id: "home-title" }, "Запуск вашей копии игры"),
+        h("h1", { class: "home-hero__title", id: "home-title" }, t("Launch your copy of the game")),
         summaryEl,
         h("p", { class: "home-hero__note home-hero__unofficial" },
-          "Неофициальный проект: VICTORA не связан с издателем игры и не одобрен им."),
+          t("Unofficial project: VICTORA is not affiliated with or endorsed by the game's publisher.")),
         h("div", { class: "home-hero__actions" },
           h("div", { class: "home-hero__primary" }, playBtn, stopBtn),
           h("div", { class: "home-hero__pickers" },
-            picker("Профиль консоли", consoleSelect),
-            picker("Профиль ПК", profileSelect))),
+            picker(t("Console profile"), consoleSelect),
+            picker(t("PC profile"), profileSelect))),
         pickerNote,
         h("div", { class: "home-hero__secondary" }, prepareBtn, goodBtn, graphicsBtn)));
 
@@ -255,34 +257,34 @@ export default {
 
     // ---------------------------------------------------------------- the stages
 
-    const stageList = h("ol", { class: "home-stages", "aria-label": "Этапы запуска" });
+    const stageList = h("ol", { class: "home-stages", "aria-label": t("Launch stages") });
     const bar = ui.progress({ size: "l" });
     const metaRow = h("div", { class: "home-run-meta" });
     const verdictSlot = h("div", { class: "home-verdict" });
-    const stagesCard = ui.card({ title: "Запуск", icon: "activity", class: "home-run" },
+    const stagesCard = ui.card({ title: t("Launch"), icon: "activity", class: "home-run" },
       stageList, bar, metaRow, verdictSlot);
 
     // ---------------------------------------------------------------- live numbers
 
     const live = {
-      fps: ui.stat({ label: "FPS сцены сейчас", unit: "кадр/с", size: "xl", tone: "gradient", icon: "gauge",
-        why: "Игра не запущена" }),
-      frame: ui.stat({ label: "Кадр", unit: "мс", icon: "clock", why: "Нет данных" }),
-      draws: ui.stat({ label: "Вызовов отрисовки", icon: "layers", why: "Нет данных" }),
-      thread: ui.stat({ label: "Поток отправки (CPU)", unit: "мс", icon: "cpu", why: "Нет данных" }),
-      card: ui.stat({ label: "Загрузка видеокарты", unit: "%", icon: "gpu", why: "Нет данных" }),
-      queued: ui.stat({ label: "Шейдеров в очереди", icon: "layers", why: "Нет данных" }),
-      commit: ui.stat({ label: "Свободно для выделения", icon: "memory", why: "Нет данных" }),
-      ram: ui.stat({ label: "Свободно ОЗУ", icon: "memory", why: "Нет данных" }),
-      vram: ui.stat({ label: "Видеопамять", icon: "gpu", why: "Нет данных" }),
+      fps: ui.stat({ label: t("Scene FPS now"), unit: t("fps"), size: "xl", tone: "gradient", icon: "gauge",
+        why: t("Game not running") }),
+      frame: ui.stat({ label: t("Frame"), unit: t("ms"), icon: "clock", why: t("No data") }),
+      draws: ui.stat({ label: t("Draw calls"), icon: "layers", why: t("No data") }),
+      thread: ui.stat({ label: t("Submit thread (CPU)"), unit: t("ms"), icon: "cpu", why: t("No data") }),
+      card: ui.stat({ label: t("GPU load"), unit: "%", icon: "gpu", why: t("No data") }),
+      queued: ui.stat({ label: t("Shaders in queue"), icon: "layers", why: t("No data") }),
+      commit: ui.stat({ label: t("Free to commit"), icon: "memory", why: t("No data") }),
+      ram: ui.stat({ label: t("Free RAM"), icon: "memory", why: t("No data") }),
+      vram: ui.stat({ label: t("Video memory"), icon: "gpu", why: t("No data") }),
     };
-    const fpsChart = ui.chart({ height: "11rem", unit: "кадр/с", xSpan: CHART_SPAN, yMin: 0, legend: false,
-      label: "FPS сцены за последние две минуты", emptyText: "Кадров сцены пока нет",
-      series: [{ name: "FPS сцены", color: "accent", points: [] }] });
+    const fpsChart = ui.chart({ height: "11rem", unit: t("fps"), xSpan: CHART_SPAN, yMin: 0, legend: false,
+      label: t("Scene FPS over the last two minutes"), emptyText: t("No scene frames yet"),
+      series: [{ name: t("Scene FPS"), color: "accent", points: [] }] });
     const liveNote = h("p", { class: "home-live__note" });
-    const liveSection = ui.section({ title: "Сейчас в игре", description: "Цифры самой игры, раз в секунду из её "
-      + "файла состояния. FPS — только игровой сцены: заставки и меню рисуются отдельно и FPS игры не показывают. "
-      + "Выделяемая память — ОЗУ плюс файл подкачки (в Windows это commit).",
+    const liveSection = ui.section({ title: t("In game now"), description: t("The game's own numbers, once a second from its ")
+      + t("status file. FPS is the game scene's only: cutscenes and menus are drawn separately and do not show the game's FPS. ")
+      + t("Committable memory is RAM plus the page file (commit in Windows)."),
     class: "home-live" },
     ui.card({},
       h("div", { class: "home-live__top" }, live.fps, h("div", { class: "home-live__chart" }, fpsChart)),
@@ -294,39 +296,39 @@ export default {
     // ---------------------------------------------------------------- last measured run
 
     const lastBody = h("div", { class: "home-last" }, ui.skeleton({ lines: 4 }));
-    const lastSection = ui.section({ title: "Последний замер",
-      description: "Кадры игровой сцены последнего запуска, который до неё дошёл: заставки и меню не считаются." },
+    const lastSection = ui.section({ title: t("Last measurement"),
+      description: t("Game scene frames of the last launch that reached it: cutscenes and menus do not count.") },
     ui.card({}, lastBody));
 
     // ---------------------------------------------------------------- picture
 
     const pictureBody = h("div", { class: "home-picture" });
-    const pictureCard = ui.card({ title: "Картинка", icon: "monitor" }, pictureBody);
+    const pictureCard = ui.card({ title: t("Picture"), icon: "monitor" }, pictureBody);
 
     // ---------------------------------------------------------------- this PC
 
     const pcBody = h("div", { class: "home-pc" }, ui.skeleton({ lines: 4 }));
-    const pcCard = ui.card({ title: "Этот ПК", icon: "cpu", actions: ui.iconButton({ icon: "activity",
-      label: "Открыть мониторинг", onClick: () => ctx.go("monitor") }) }, pcBody);
+    const pcCard = ui.card({ title: t("This PC"), icon: "cpu", actions: ui.iconButton({ icon: "activity",
+      label: t("Open monitoring"), onClick: () => ctx.go("monitor") }) }, pcBody);
 
     // ---------------------------------------------------------------- the output
 
-    const logBox = ui.logView({ max: LOG_KEPT, label: "Журнал запуска",
-      empty: "Здесь появится вывод скрипта запуска." });
-    const toEndBtn = ui.button({ label: "К концу", icon: "arrow-down", kind: "ghost", size: "s",
+    const logBox = ui.logView({ max: LOG_KEPT, label: t("Launch log"),
+      empty: t("The launch script's output will appear here.") });
+    const toEndBtn = ui.button({ label: t("To the end"), icon: "arrow-down", kind: "ghost", size: "s",
       onClick: () => {
         logBox.scrollTop = logBox.scrollHeight;
       } });
-    const copyBtn = ui.button({ label: "Копировать", icon: "copy", kind: "ghost", size: "s", onClick: copyLog });
-    const openLogBtn = ui.button({ label: "Журнал игры", icon: "file-text", kind: "ghost", size: "s",
-      title: "Открыть журнал этого запуска в текстовом редакторе",
+    const copyBtn = ui.button({ label: t("Copy", 1), icon: "copy", kind: "ghost", size: "s", onClick: copyLog });
+    const openLogBtn = ui.button({ label: t("Game log"), icon: "file-text", kind: "ghost", size: "s",
+      title: t("Open this launch's log in a text editor"),
       onClick: () => api.post("/api/runner/open-log", {}).then((answer) => {
         if (answer && answer.preview) {
-          ctx.toast(`Режим просмотра: открылся бы ${answer.would_open}`, "info");
+          ctx.toast(t`Preview mode: ${answer.would_open} would have opened`, "info");
         }
       }) });
     openLogBtn.hidden = true;
-    const logCard = ui.card({ title: "Журнал запуска", icon: "terminal", class: "home-log",
+    const logCard = ui.card({ title: t("Launch log"), icon: "terminal", class: "home-log",
       actions: h("div", { class: "row home-log__actions" }, openLogBtn, copyBtn, toEndBtn) }, logBox);
     logBox.addEventListener("scroll", () => {
       const atEnd = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 24;
@@ -350,10 +352,10 @@ export default {
       }
       if (prepareOnly) {
         const ok = await ctx.confirm({
-          title: "Подготовить шейдеры?",
-          text: "Скрипт запуска переведёт шейдеры и соберёт конвейеры, с которыми рисовали прошлые запуски, и "
-            + "остановится, не запуская игру. В первый раз это несколько минут, потом — секунды.",
-          confirmLabel: "Подготовить", icon: "layers",
+          title: t("Prepare shaders?"),
+          text: t("The launch script will translate the shaders and build the pipelines that previous launches drew with, and ")
+            + t("stop without launching the game. The first time takes a few minutes, then seconds."),
+          confirmLabel: t("Prepare"), icon: "layers",
         });
         if (!ok) {
           return undefined;
@@ -376,11 +378,11 @@ export default {
     function showPreview(answer, prepareOnly) {
       const words = (answer.would_run || []).map((word) => (/\s/.test(word) ? `"${word}"` : word)).join(" ");
       ui.modal({
-        title: prepareOnly ? "Подготовка не запускалась" : "Игра не запускалась",
+        title: prepareOnly ? t("Preparation was not started") : t("The game was not launched"),
         icon: "info",
         body: [
-          h("p", {}, "Лаунчер открыт в режиме просмотра (--no-run): ничего не запускается. Вот команда, которую он "
-            + "выполнил бы:"),
+          h("p", {}, t("The launcher is open in preview mode (--no-run): nothing is launched. Here is the command it ")
+            + t("would have run:")),
           // The dialog lives outside .page-home, so the page's CSS does not reach it: tokens through the CSSOM.
           h("pre", { class: "mono selectable", style: {
             whiteSpace: "pre-wrap", overflowWrap: "anywhere", padding: "var(--s-3) var(--s-4)",
@@ -389,7 +391,7 @@ export default {
           } }, words),
           answer.describe ? h("p", { class: "muted" }, describeLine(answer.describe)) : null,
         ],
-        actions: [{ label: "Закрыть", kind: "primary", value: true, autofocus: true }],
+        actions: [{ label: t("Close"), kind: "primary", value: true, autofocus: true }],
         size: "l",
       }).open();
     }
@@ -403,16 +405,16 @@ export default {
       const inGame = run.stage === "run";
       const grace = Math.round(runnerSlice().stop_grace_s || 20);
       const ok = await ctx.confirm({
-        title: prepare ? "Остановить подготовку шейдеров?" : "Остановить игру?",
+        title: prepare ? t("Stop shader preparation?") : t("Stop the game?"),
         text: prepare
-          ? "Процесс подготовки будет завершён сразу. Следующий запуск доделает подготовку сам."
+          ? t("The preparation process will be ended at once. The next launch will finish the preparation itself.")
           : inGame
-            ? `Лаунчер попросит окно игры закрыться, как его собственная кнопка закрытия: игра сохранит кэш `
-              + `конвейеров и выйдет. Если через ${grace} с она всё ещё открыта, процесс будет завершён `
-              + "принудительно, и часть собранных за сессию шейдеров может не сохраниться."
-            : "Игра ещё не открылась: скрипт запуска будет остановлен сразу.",
+            ? t("The launcher will ask the game window to close, like its own close button: the game will save the pipeline ")
+              + t`cache and exit. If it is still open after ${grace} s, the process will be ended `
+              + t("forcibly, and some of the shaders built during the session may not be saved.")
+            : t("The game has not opened yet: the launch script will be stopped at once."),
         danger: true,
-        confirmLabel: "Остановить",
+        confirmLabel: t("Stop"),
         icon: "stop",
       });
       if (!ok) {
@@ -438,8 +440,8 @@ export default {
         }
       }
       throw new Error(lastErr && lastErr.status === 404
-        ? "Раздел «Графика» пока не принимает этот выбор здесь: откройте его и выберите там."
-        : (lastErr ? lastErr.message : "Не удалось сохранить выбор."));
+        ? t("The \"Graphics\" section does not take this choice here yet: open it and choose there.")
+        : (lastErr ? lastErr.message : t("Could not save the choice.")));
     }
 
     async function choose(change) {
@@ -462,10 +464,10 @@ export default {
       }
       const when = good.when ? fmt.date(good.when) : (good.when_text || fmt.DASH);
       const ok = await ctx.confirm({
-        title: "Вернуть последний рабочий профиль?",
-        text: `Настройки запуска от ${when}${good.profile_name ? ` (профиль «${good.profile_name}»)` : ""}, который `
-          + `дошёл до игры${good.note ? `: ${good.note}` : ""}. Текущие настройки графики будут заменены.`,
-        confirmLabel: "Вернуть", icon: "history",
+        title: t("Restore the last working profile?"),
+        text: t`The settings of the launch on ${when}${good.profile_name ? t` (profile "${good.profile_name}")` : ""}, which `
+          + t`reached the game${good.note ? `: ${good.note}` : ""}. The current graphics settings will be replaced.`,
+        confirmLabel: t("Restore"), icon: "history",
       });
       if (!ok) {
         return;
@@ -473,20 +475,20 @@ export default {
       const answer = await api.post("/api/runner/restore-last-good", {});
       if (answer && answer.restored) {
         const skipped = Array.isArray(answer.skipped) ? answer.skipped : [];
-        ctx.toast(skipped.length ? `Настройки возвращены, кроме: ${skipped.join(" ")}`
-          : "Настройки последнего рабочего запуска возвращены.", skipped.length ? "warn" : "ok",
+        ctx.toast(skipped.length ? t`Settings restored, except: ${skipped.join(" ")}`
+          : t("The settings of the last working launch are restored."), skipped.length ? "warn" : "ok",
         { timeout: skipped.length ? 12000 : 5000 });
         await ctx.refresh();
         await Promise.all([loadPreflight(), loadConfig()]);
       } else if (answer) {
-        ctx.toast(answer.message || "Профиль не вернулся автоматически.", "warn", { timeout: 9000 });
+        ctx.toast(answer.message || t("The profile was not restored automatically."), "warn", { timeout: 9000 });
       }
     }
 
     async function copyLog() {
       const text = model.lines.join("\n");
       if (!text) {
-        ctx.toast("Журнал пуст.", "info");
+        ctx.toast(t("The log is empty."), "info");
         return;
       }
       try {
@@ -499,10 +501,10 @@ export default {
         const done = document.execCommand("copy");
         area.remove();
         if (!done) {
-          throw new Error("Буфер обмена недоступен: выделите текст журнала и нажмите Ctrl+C.");
+          throw new Error(t("The clipboard is not available: select the log text and press Ctrl+C."));
         }
       }
-      ctx.toast(`Скопировано: ${fmt.count(model.lines.length, "строка", "строки", "строк")}.`, "ok");
+      ctx.toast(t`Copied: ${fmt.count(model.lines.length, ...pl("line|lines"))}.`, "ok");
     }
 
     // ---------------------------------------------------------------- rendering
@@ -516,25 +518,25 @@ export default {
       const slice = runnerSlice();
       let playWhy = "";
       if (!runnerOk) {
-        playWhy = "Раздел запуска не загрузился.";
+        playWhy = t("The launch section did not load.");
       } else if (slice.other_game) {
-        playWhy = "Игра уже запущена не из этого окна.";
+        playWhy = t("The game is already running, not from this window.");
       } else if (slice.game_dir_set === false) {
-        playWhy = "Папка игры не выбрана.";
+        playWhy = t("The game folder is not selected.");
       } else if (slice.game_exe_present === false) {
-        playWhy = "В папке игры нет game_scarlett_master.exe.";
+        playWhy = t("The game folder has no game_scarlett_master.exe.");
       }
       playBtn.setDisabled(Boolean(playWhy));
-      playBtn.title = playWhy || (canRun() ? "Запустить игру с выбранными профилями"
-        : "Режим просмотра: покажет команду, ничего не запуская");
+      playBtn.title = playWhy || (canRun() ? t("Launch the game with the selected profiles")
+        : t("Preview mode: shows the command, launches nothing"));
       prepareBtn.setDisabled(Boolean(playWhy) || isBusy);
       if (isBusy) {
         const stopping = run.stop;
-        let label = run.kind === "prepare" ? "ОСТАНОВИТЬ ПОДГОТОВКУ" : "ОСТАНОВИТЬ";
+        let label = run.kind === "prepare" ? t("STOP PREPARATION") : t("STOP");
         if (stopping) {
           const grace = Number(stopping.grace_s) || 0;
           const left = grace > 0 ? Math.max(0, Math.ceil(grace - (Date.now() / 1000 - stopping.requested_at))) : 0;
-          label = stopping.phase === "forcing" ? "ЗАВЕРШЕНИЕ…" : (left > 0 ? `ЗАКРЫТИЕ… ${left} с` : "ОСТАНОВКА…");
+          label = stopping.phase === "forcing" ? t("FINISHING…") : (left > 0 ? t`CLOSING… ${left} s` : t("STOPPING…"));
         }
         stopBtn.setLabel(label);
         stopBtn.setDisabled(Boolean(stopping));
@@ -553,9 +555,9 @@ export default {
       const words = describeLine(d);
       ui.clear(summaryEl);
       ui.append(summaryEl,
-        isBusy && run && run.describe ? h("span", { class: "home-hero__now" }, "Сейчас: ") : null,
-        words || (model.preflightError ? `Не удалось узнать настройки: ${model.preflightError}`
-          : (model.preflight && model.preflight.describe_error) || "Настройки запуска загружаются…"));
+        isBusy && run && run.describe ? h("span", { class: "home-hero__now" }, t("Now: ")) : null,
+        words || (model.preflightError ? t`Could not get the settings: ${model.preflightError}`
+          : (model.preflight && model.preflight.describe_error) || t("Loading launch settings…")));
       summaryEl.classList.toggle("is-muted", !words);
     }
 
@@ -571,7 +573,7 @@ export default {
       if (cm.profiles.length) {
         profileSelect.setOptions(cm.profiles.map((p) => ({
           value: p.id,
-          label: p.id === cm.recommended ? `${p.name} · рекомендуется` : p.name,
+          label: p.id === cm.recommended ? t`${p.name} · recommended` : p.name,
           hint: [p.id === cm.recommended ? cm.recommendedWhy : "", p.hint].filter(Boolean).join(" "),
         })));
         profileSelect.setValue(cm.profileId);
@@ -583,8 +585,8 @@ export default {
         delete profileSelect.dataset.ready;
         pickerNote.hidden = false;
         pickerNote.textContent = model.cfgError
-          ? `Профили не загрузились: ${model.cfgError}`
-          : "Список профилей загружается из раздела «Графика»…";
+          ? t`Profiles did not load: ${model.cfgError}`
+          : t("The profile list is loading from the \"Graphics\" section…");
       }
       renderHero();
     }
@@ -593,24 +595,39 @@ export default {
       const items = [];
       const slice = runnerSlice();
       if (!runnerLoaded()) {
-        items.push(ui.banner({ kind: "bad", title: "Запуск недоступен",
-          text: "Часть лаунчера, которая запускает игру (runner), не загрузилась: причина в красной плашке выше." }));
+        items.push(ui.banner({ kind: "bad", title: t("Launch not available"),
+          text: t("The part of the launcher that launches the game (runner) did not load: the reason is in the red banner above.") }));
       }
       if (slice.other_game) {
         const other = slice.other_game;
-        items.push(ui.banner({ kind: "warn", title: "Игра уже запущена не из этого окна лаунчера",
-          text: `Процесс ${other.pid}, стадия «${other.phase || fmt.DASH}», работает `
-            + `${fmt.durationMs(other.uptime_ms)}. Новый запуск возможен, когда она закроется. Остановить её `
-            + "отсюда нельзя: закройте её окно." }));
+        items.push(ui.banner({ kind: "warn", title: t("The game is already running, not from this launcher window"),
+          text: t`Process ${other.pid}, stage "${other.phase || fmt.DASH}", running `
+            + t`${fmt.durationMs(other.uptime_ms)}. A new launch is possible when it closes. It cannot be stopped `
+            + t("from here: close its window.") }));
+      }
+      const runtimes = model.state.runtimes;
+      const runtime = runtimes ? runtimes.active : undefined;
+      const toSettings = () => ui.button({ label: t("Settings"), icon: "settings", size: "s", onClick: () => ctx.go("settings") });
+      if (runtimes && !runtime) {
+        items.push(ui.banner({ kind: "warn", title: t("No runtime is selected"),
+          text: t("Settings → Runtime: add the folder or executable of a Leonida or VIctory runtime, or scan for one."),
+          actions: toSettings() }));
+      } else if (runtime && runtime.status === "unsupported") {
+        items.push(ui.banner({ kind: "bad", title: t`The runtime cannot start the game: ${runtime.label}`,
+          text: (runtime.problems || []).map((p) => [p.text, p.fix].filter(Boolean).join(" ")).join(" "),
+          actions: toSettings() }));
+      } else if (runtime && runtime.status === "partial") {
+        items.push(ui.banner({ kind: "info", title: t`Runtime: ${runtime.label} (${runtime.status_text})`,
+          text: (runtime.limits || []).join(" "), actions: toSettings() }));
       }
       if (runnerLoaded() && slice.game_dir_set === false) {
-        items.push(ui.banner({ kind: "warn", title: "Папка игры не выбрана",
-          text: "Укажите папку, где лежит game_scarlett_master.exe вашей копии игры. Лаунчер игру не скачивает.",
-          actions: ui.button({ label: "Настройки", icon: "settings", size: "s", onClick: () => ctx.go("settings") }) }));
+        items.push(ui.banner({ kind: "warn", title: t("Game folder not selected"),
+          text: t("Choose the folder that holds game_scarlett_master.exe of your copy of the game. The launcher does not download the game."),
+          actions: ui.button({ label: t("Settings"), icon: "settings", size: "s", onClick: () => ctx.go("settings") }) }));
       } else if (runnerLoaded() && slice.game_exe_present === false) {
-        items.push(ui.banner({ kind: "warn", title: "В папке игры нет game_scarlett_master.exe",
-          text: "Выберите папку, где лежит исполняемый файл вашей копии игры.",
-          actions: ui.button({ label: "Настройки", icon: "settings", size: "s", onClick: () => ctx.go("settings") }) }));
+        items.push(ui.banner({ kind: "warn", title: t("The game folder has no game_scarlett_master.exe"),
+          text: t("Choose the folder that holds the executable of your copy of the game."),
+          actions: ui.button({ label: t("Settings"), icon: "settings", size: "s", onClick: () => ctx.go("settings") }) }));
       }
       const pre = model.preflight;
       if (pre && !busy()) {
@@ -619,7 +636,7 @@ export default {
         }
       }
       if (model.preflightError) {
-        items.push(ui.banner({ kind: "bad", title: "Не удалось проверить готовность к запуску",
+        items.push(ui.banner({ kind: "bad", title: t("Could not check readiness to launch"),
           text: model.preflightError }));
       }
       bannerSlot.replaceChildren(...items);
@@ -643,38 +660,38 @@ export default {
       stageList.replaceChildren(...stages.map(stageItem));
       // the bar
       if (!run) {
-        bar.set({ label: "Готово к запуску", value: 0, text: "", tone: "quiet" });
+        bar.set({ label: t("Ready to launch"), value: 0, text: "", tone: "quiet" });
       } else if (run.busy) {
         const p = run.progress;
         if (run.stop) {
-          bar.set({ label: run.stop.phase === "forcing" ? "Процесс завершается" : "Окно игры закрывается",
+          bar.set({ label: run.stop.phase === "forcing" ? t("The process is finishing") : t("The game window is closing"),
             value: null, done: null, total: null, text: "", tone: "warn" });
         } else if (p && known(p.total) && p.total > 0) {
-          const left = known(p.left_s) && p.done < p.total ? `, осталось ≈ ${fmt.duration(p.left_s)}` : "";
-          bar.set({ label: `${run.stage_title || ""}: ${fmt.int(p.done)} из ${fmt.int(p.total)}`, value: null,
+          const left = known(p.left_s) && p.done < p.total ? t`, ≈ ${fmt.duration(p.left_s)} left` : "";
+          bar.set({ label: t`${run.stage_title || ""}: ${fmt.int(p.done)} of ${fmt.int(p.total)}`, value: null,
             done: p.done, total: p.total, text: `${fmt.num(p.percent, 0)} %${left}`, tone: null });
         } else if (p && known(p.done)) {
-          bar.set({ label: `${run.stage_title || ""}: ${fmt.count(p.done, "шейдер", "шейдера", "шейдеров")} в кэше`,
+          bar.set({ label: t`${run.stage_title || ""}: ${fmt.count(p.done, ...pl("shader|shaders"))} in cache`,
             value: null, done: null, total: null, text: "", tone: null });
         } else if (run.stage === "run") {
-          bar.set({ label: "Игра запущена", value: 1, done: null, total: null, tone: "ok",
-            text: model.status ? `работает ${fmt.durationMs(model.status.uptime_ms)}` : "" });
+          bar.set({ label: t("Game running"), value: 1, done: null, total: null, tone: "ok",
+            text: model.status ? t`running ${fmt.durationMs(model.status.uptime_ms)}` : "" });
         } else {
-          bar.set({ label: run.stage_note || "Скрипт запуска работает…", value: null, done: null, total: null,
+          bar.set({ label: run.stage_note || t("The launch script is running…"), value: null, done: null, total: null,
             text: "", tone: null });
         }
       } else {
         const tone = run.tone === "bad" ? "bad" : (run.fine ? "ok" : "quiet");
-        bar.set({ label: run.kind === "prepare" ? "Подготовка завершена" : "Запуск завершён", value: 1, done: null,
+        bar.set({ label: run.kind === "prepare" ? t("Preparation finished") : t("Launch finished"), value: 1, done: null,
           total: null, text: run.ended_at ? fmt.time(run.ended_at, false) : "", tone });
       }
       // the line under it
       const meta = [];
       if (run) {
-        meta.push(h("span", {}, ctx.icon("clock"), run.busy ? `идёт ${fmt.clock(run.elapsed_s + clockDrift(run))}`
-          : `шёл ${fmt.duration(run.elapsed_s)}`));
+        meta.push(h("span", {}, ctx.icon("clock"), run.busy ? t(1)`running ${fmt.clock(run.elapsed_s + clockDrift(run))}`
+          : t`ran ${fmt.duration(run.elapsed_s)}`));
         if (run.kind === "prepare") {
-          meta.push(ui.chip({ label: "только подготовка", icon: "layers" }));
+          meta.push(ui.chip({ label: t("preparation only"), icon: "layers" }));
         }
         if (run.profile && run.profile.name) {
           meta.push(h("span", {}, ctx.icon("sliders"), run.profile.name));
@@ -683,12 +700,12 @@ export default {
           meta.push(h("span", { class: "mono" }, `PID ${run.pid}`));
         }
         if (run.picture && run.picture.cushion_mb && run.picture.cushion_mb !== "0") {
-          meta.push(h("span", { title: "Выделенная память (ОЗУ плюс файл подкачки), занятая скриптом заранее и "
-            + "отдаваемая игре по мере надобности" },
-            ctx.icon("memory"), `запас выделенной памяти ${fmt.mb(Number(run.picture.cushion_mb))}`));
+          meta.push(h("span", { title: t("Committed memory (RAM plus page file) reserved by the script in advance and ")
+            + t("handed to the game as needed") },
+            ctx.icon("memory"), t`committed memory headroom ${fmt.mb(Number(run.picture.cushion_mb))}`));
         }
       } else {
-        meta.push(h("span", { class: "muted" }, "В этой сессии лаунчера запусков ещё не было."));
+        meta.push(h("span", { class: "muted" }, t("There have been no launches in this launcher session yet.")));
       }
       metaRow.replaceChildren(...meta);
       // the verdict
@@ -703,7 +720,7 @@ export default {
         }
         verdictSlot.append(ui.banner({
           kind: BANNER_KINDS[run.tone] || "info",
-          title: run.kind === "prepare" ? "Подготовка шейдеров" : "Итог запуска",
+          title: run.kind === "prepare" ? t("Shader preparation") : t("Launch result"),
           text: [h("p", {}, run.verdict_text), ...extra],
           onClose: () => {
             model.dismissed = run.started_at;
@@ -733,9 +750,9 @@ export default {
       }
       if (!status) {
         for (const stat of Object.values(live)) {
-          stat.set({ value: null, why: "Ждём первый файл состояния игры" });
+          stat.set({ value: null, why: t("Waiting for the game's first status file") });
         }
-        liveNote.textContent = "Игра запускается: цифры появятся, когда она напишет свой файл состояния.";
+        liveNote.textContent = t("The game is starting: the numbers will appear when it writes its status file.");
         return;
       }
       const view = obj(status.view);
@@ -744,51 +761,51 @@ export default {
       const pipelines = obj(status.pipelines);
       const scene = obj(status.scene);
       if (!view.first_frame) {
-        setStat(live.fps, null, { why: `Первого кадра ещё нет (стадия «${status.phase || fmt.DASH}»)` });
+        setStat(live.fps, null, { why: t`No first frame yet (stage "${status.phase || fmt.DASH}")` });
       } else if (view.frame_stale_s) {
-        setStat(live.fps, null, { why: `Нового кадра нет уже ${fmt.num(view.frame_stale_s, 1)} с`, tone: "gradient" });
+        setStat(live.fps, null, { why: t`No new frame for ${fmt.num(view.frame_stale_s, 1)} s`, tone: "gradient" });
       } else if (view.scene) {
         setStat(live.fps, fmt.fps(view.scene_fps), {
-          hint: known(scene.fps_average) ? `в среднем за сцену ${fmt.fps(scene.fps_average)}, худшие 1\u00a0% `
-            + `${fmt.fps(scene.fps_1_percent_low)}` : "сцена только началась",
+          hint: known(scene.fps_average) ? t`scene average ${fmt.fps(scene.fps_average)}, worst 1 % `
+            + `${fmt.fps(scene.fps_1_percent_low)}` : t("the scene has just started"),
         });
       } else {
         setStat(live.fps, null, { why: MENUS });
       }
       setStat(live.frame, known(now.frame_ms) ? fmt.num(now.frame_ms, now.frame_ms < 10 ? 1 : 0) : null,
-        { why: "Нет данных", hint: view.scene ? "игровая сцена" : "заставки и меню" });
+        { why: t("No data"), hint: view.scene ? t("game scene") : t("cutscenes and menus") });
       setStat(live.thread, known(now.submitting_thread_ms) ? fmt.num(now.submitting_thread_ms, 1) : null,
-        { why: "Нет данных", hint: "время одного потока ЦП на кадр" });
-      setStat(live.card, known(now.card_busy_percent) ? fmt.num(now.card_busy_percent, 0) : null, { why: "Нет данных" });
-      setStat(live.draws, known(now.draws) ? fmt.int(now.draws) : null, { why: "Нет данных" });
+        { why: t("No data"), hint: t("one CPU thread's time per frame") });
+      setStat(live.card, known(now.card_busy_percent) ? fmt.num(now.card_busy_percent, 0) : null, { why: t("No data") });
+      setStat(live.draws, known(now.draws) ? fmt.int(now.draws) : null, { why: t("No data") });
       setStat(live.queued, known(pipelines.queued) ? fmt.int(pipelines.queued) : null, {
-        why: "Нет данных",
-        hint: known(pipelines.made) ? `собрано ${fmt.int(pipelines.made)}` : "",
+        why: t("No data"),
+        hint: known(pipelines.made) ? t`built ${fmt.int(pipelines.made)}` : "",
         tone: known(pipelines.queued) && pipelines.queued > 0 ? "warn" : null,
       });
       const commitLeft = memory.commit_left_mb;
       setStat(live.commit, known(commitLeft) ? fmt.gb(commitLeft, 1).replace(/\s?ГБ$/, "") : null, {
-        unit: "ГБ", why: "Нет данных",
+        unit: t("GB"), why: t("No data"),
         hint: known(memory.commit_cushion_mb) && memory.commit_cushion_mb > 0
-          ? `+ запас ${fmt.gb(memory.commit_cushion_mb, 1)}` : "",
+          ? t`+ headroom ${fmt.gb(memory.commit_cushion_mb, 1)}` : "",
         tone: known(commitLeft) && commitLeft < 1536 ? "bad" : (known(commitLeft) && commitLeft < 4096 ? "warn" : null),
       });
       setStat(live.ram, known(memory.physical_free_mb) ? fmt.gb(memory.physical_free_mb, 1).replace(/\s?ГБ$/, "") : null, {
-        unit: "ГБ", why: "Нет данных",
-        hint: known(memory.working_set_mb) ? `игра держит ${fmt.gb(memory.working_set_mb, 1)}` : "",
+        unit: t("GB"), why: t("No data"),
+        hint: known(memory.working_set_mb) ? t`the game holds ${fmt.gb(memory.working_set_mb, 1)}` : "",
         tone: known(memory.physical_free_mb) && memory.physical_free_mb < 2048 ? "warn" : null,
       });
       const vramUsed = memory.card_used_mb;
       const vramBudget = memory.card_budget_mb;
       setStat(live.vram, known(vramUsed) ? fmt.gb(vramUsed, 1).replace(/\s?ГБ$/, "") : null, {
-        unit: known(vramBudget) ? `из ${fmt.gb(vramBudget, 1)}` : "ГБ", why: "Нет данных",
+        unit: known(vramBudget) ? t`of ${fmt.gb(vramBudget, 1)}` : t("GB"), why: t("No data"),
         tone: known(vramUsed) && known(vramBudget) && vramUsed > vramBudget * 0.95 ? "warn" : null,
       });
       const longFrames = obj(obj(status.long_frames).by_cause);
       const counted = Object.entries(longFrames).filter(([, n]) => known(n) && n > 0);
       const causes = runnerSlice().causes || DEFAULT_CAUSES;
-      liveNote.textContent = `Работает ${fmt.durationMs(status.uptime_ms)}, стадия «${status.phase || fmt.DASH}».`
-        + (counted.length ? ` Долгие кадры: ${counted.map(([k, n]) => {
+      liveNote.textContent = t`Running ${fmt.durationMs(status.uptime_ms)}, stage "${status.phase || fmt.DASH}".`
+        + (counted.length ? t` Long frames: ${counted.map(([k, n]) => {
           const name = String(causes[k] || k);
           return `${name.charAt(0).toLowerCase()}${name.slice(1)} — ${fmt.int(n)}`;
         }).join(", ")}.` : "");
@@ -801,7 +818,7 @@ export default {
       while (model.points.length && model.points[0][0] < t - CHART_SPAN - 5) {
         model.points.shift();
       }
-      fpsChart.update({ series: [{ name: "FPS сцены", color: "accent", points: model.points.slice() }] });
+      fpsChart.update({ series: [{ name: t("Scene FPS"), color: "accent", points: model.points.slice() }] });
     }
 
     function renderPicture() {
@@ -812,10 +829,10 @@ export default {
       let source = "";
       if (run && run.busy && status && status.picture) {
         picture = status.picture;
-        source = "Сейчас, по данным игры";
+        source = t("Now, from the game's data");
       } else if (last) {
         picture = last.picture;
-        source = `Последний запуск, ${fmt.date(last.when)}`;
+        source = t`Last launch, ${fmt.date(last.when)}`;
       }
       const mark = run && run.picture ? run.picture : null;
       const describe = model.preflight && model.preflight.describe;
@@ -823,25 +840,25 @@ export default {
       if (picture) {
         const scaled = picture.scaled_by;
         const rows = [
-          ["Окно", fmt.resolution(picture.window)],
-          ["Вывод", fmt.resolution(picture.output)],
-          ["Рендер", fmt.resolution(picture.render),
-            known(picture.render_scale) ? `масштаб ${fmt.num(picture.render_scale, 3, { trim: true })}` : null],
-          ["Масштабирование", upscalerName(fmt, picture.upscaler)],
-          ["Кто масштабирует", scaled ? (SCALED_BY[scaled] || scaled) : null],
+          [t("Window"), fmt.resolution(picture.window)],
+          [t("Output"), fmt.resolution(picture.output)],
+          [t("Render"), fmt.resolution(picture.render),
+            known(picture.render_scale) ? t`scale ${fmt.num(picture.render_scale, 3, { trim: true })}` : null],
+          [t("Scaling"), upscalerName(fmt, picture.upscaler)],
+          [t("Who scales"), scaled ? (SCALED_BY[scaled] || scaled) : null],
         ];
         if (Array.isArray(picture.shown)) {
-          rows.push(["Показано", fmt.resolution(picture.shown),
-            Array.isArray(picture.shown_at) ? `с отступом ${picture.shown_at[0]}, ${picture.shown_at[1]}` : null]);
+          rows.push([t("Shown"), fmt.resolution(picture.shown),
+            Array.isArray(picture.shown_at) ? t`with an offset of ${picture.shown_at[0]}, ${picture.shown_at[1]}` : null]);
         }
         pictureBody.append(h("p", { class: "home-picture__source" }, source), ui.kv(rows));
         if (scaled === "system" || scaled === "dxgi") {
-          pictureBody.append(ui.chip({ label: "Картинку растягивает Windows, а не рантайм", icon: "alert", tone: "warn",
-            title: "Размер цепочки показа не совпал с окном: Windows растягивает кадр сама, мягче, чем фильтр рантайма." }));
+          pictureBody.append(ui.chip({ label: t("Windows stretches the picture, not the runtime"), icon: "alert", tone: "warn",
+            title: t("The swap chain size did not match the window: Windows stretches the frame itself, softer than the runtime's filter.") }));
         }
         if (picture.upscaler === "stretch") {
-          pictureBody.append(ui.chip({ label: "Без DLSS: лесенки на краях", icon: "alert", tone: "warn",
-            title: "Без DLSS картинка просто растягивается: сглаживания нет." }));
+          pictureBody.append(ui.chip({ label: t("Without DLSS: jagged edges"), icon: "alert", tone: "warn",
+            title: t("Without DLSS the picture is simply stretched: there is no anti-aliasing.") }));
         }
       } else if (mark || describe) {
         const d = mark ? {
@@ -849,25 +866,25 @@ export default {
         } : { output: describe.output, render: describe.render, upscaler: describe.upscaler,
           scale: describe.render_scale };
         pictureBody.append(h("p", { class: "home-picture__source" },
-          mark ? "По словам скрипта запуска" : "По выбранным настройкам: игра ещё не запускалась"),
+          mark ? t("According to the launch script") : t("From the selected settings: the game has not been launched yet")),
         ui.kv([
-          ["Вывод", fmt.resolution(d.output)],
-          ["Рендер", fmt.resolution(d.render), known(d.scale) ? `масштаб ${fmt.num(d.scale, 3, { trim: true })}` : null],
-          ["Масштабирование", upscalerName(fmt, d.upscaler)],
-          ["Окно", describe && describe.fullscreen === true ? "во весь экран (без рамки)"
-            : (describe && describe.fullscreen === false ? "в окне" : null)],
+          [t("Output"), fmt.resolution(d.output)],
+          [t("Render"), fmt.resolution(d.render), known(d.scale) ? t`scale ${fmt.num(d.scale, 3, { trim: true })}` : null],
+          [t("Scaling"), upscalerName(fmt, d.upscaler)],
+          [t("Window"), describe && describe.fullscreen === true ? t("fullscreen (borderless)")
+            : (describe && describe.fullscreen === false ? t("windowed") : null)],
         ]));
       } else {
-        pictureBody.append(ui.emptyState({ icon: "monitor", compact: true, title: "Нет данных о картинке",
-          text: "Размеры появятся, когда раздел «Графика» опишет настройки или пройдёт первый запуск." }));
+        pictureBody.append(ui.emptyState({ icon: "monitor", compact: true, title: t("No picture data"),
+          text: t("The sizes will appear when the \"Graphics\" section describes the settings or after the first launch.") }));
       }
       const aa = (picture && picture.upscaler) || (mark && mark.upscaler) || (describe && describe.upscaler);
       if (aa) {
-        let words = "Сглаживания нет: без DLSS края ступенчатые";
+        let words = t("No anti-aliasing: without DLSS the edges are jagged");
         if (String(aa).startsWith("dlss")) {
-          words = "Сглаживание: DLSS (игра рендерит со смещением и оставляет сглаживание апскейлеру)";
+          words = t("Anti-aliasing: DLSS (the game renders with jitter and leaves anti-aliasing to the upscaler)");
         } else if (aa === "title") {
-          words = "Сглаживание: собственный апскейлер игры (путь Series X)";
+          words = t("Anti-aliasing: the game's own upscaler (the Series X path)");
         }
         pictureBody.append(h("p", { class: "home-picture__aa" }, ctx.icon("sparkles"), words));
       }
@@ -877,7 +894,7 @@ export default {
       const pre = model.preflight;
       pcBody.replaceChildren();
       if (!pre) {
-        pcBody.append(model.preflightError ? ui.emptyState({ icon: "cpu", compact: true, title: "Нет данных",
+        pcBody.append(model.preflightError ? ui.emptyState({ icon: "cpu", compact: true, title: t("No data"),
           text: model.preflightError }) : ui.skeleton({ lines: 4 }));
         return;
       }
@@ -902,28 +919,28 @@ export default {
         h("div", { class: "home-pc__value" }, value || fmt.DASH),
         sub ? h("div", { class: "home-pc__sub" }, sub) : null);
       if (!facts) {
-        pcBody.append(h("p", { class: "muted home-pc__why" }, "Сведения о процессоре и видеокарте собирает раздел "
-          + "«Мониторинг»: он их ещё не прислал."));
+        pcBody.append(h("p", { class: "muted home-pc__why" }, t("Processor and graphics card information is collected by the ")
+          + t("\"Monitoring\" section: it has not sent it yet.")));
       }
       const driver = card && /nvidia|geforce/i.test(card.name) ? nvidiaDriver(card.driver) : (card && card.driver);
       pcBody.append(
-        tile("cpu", "Процессор", facts && facts.cpu, facts && known(facts.threads)
-          ? `${fmt.count(facts.cores, "ядро", "ядра", "ядер")}, ${fmt.count(facts.threads, "поток", "потока", "потоков")}`
+        tile("cpu", t("Processor"), facts && facts.cpu, facts && known(facts.threads)
+          ? `${fmt.count(facts.cores, ...pl("core|cores"))}, ${fmt.count(facts.threads, ...pl("thread|threads"))}`
           : null, cpuLoad),
-        tile("gpu", "Видеокарта", card && card.name, driver ? `драйвер ${driver}` : null, gpuLoad),
-        tile("memory", "ОЗУ", facts && known(facts.ram_gb) ? `${fmt.num(facts.ram_gb, 0)} ГБ`
+        tile("gpu", t("Graphics card"), card && card.name, driver ? t`driver ${driver}` : null, gpuLoad),
+        tile("memory", t("RAM"), facts && known(facts.ram_gb) ? t`${fmt.num(facts.ram_gb, 0)} GB`
           : (known(memory.ram_total_mb) ? fmt.gb(memory.ram_total_mb) : null),
-        known(ramFree) ? `свободно ${fmt.gb(ramFree, 1)}${known(commitFree) ? ` ОЗУ и ${fmt.gb(commitFree, 1)} выделяемой памяти`
-          + `${known(memory.commit_limit_mb) ? ` из ${fmt.gb(memory.commit_limit_mb, 0)}` : ""}` : ""}` : null),
-        tile("layers", "Видеопамять", facts && known(facts.vram_gb) ? `${fmt.num(facts.vram_gb, 0)} ГБ`
-          : (card && known(card.vram_gb) ? `${fmt.num(card.vram_gb, 0)} ГБ` : null),
-          known(vramUsedMb) ? `занято ${fmt.gb(vramUsedMb, 1)}`
-            : (facts && known(facts.vram_used_gb) ? `занято ${fmt.num(facts.vram_used_gb, 1)} ГБ` : null)));
+        known(ramFree) ? t`${fmt.gb(ramFree, 1)}${known(commitFree) ? t` RAM and ${fmt.gb(commitFree, 1)} committable memory`
+          + `${known(memory.commit_limit_mb) ? t` of ${fmt.gb(memory.commit_limit_mb, 0)}` : ""}` : ""} free` : null),
+        tile("layers", t("Video memory"), facts && known(facts.vram_gb) ? t`${fmt.num(facts.vram_gb, 0)} GB`
+          : (card && known(card.vram_gb) ? t`${fmt.num(card.vram_gb, 0)} GB` : null),
+          known(vramUsedMb) ? t`${fmt.gb(vramUsedMb, 1)} used`
+            : (facts && known(facts.vram_used_gb) ? t`${fmt.num(facts.vram_used_gb, 1)} GB used` : null)));
       if (!busy()) {
-        pcBody.append(h("p", { class: "home-pc__note" }, "Запуск Series S занимал около 26 ГБ выделенной памяти "
-          + "(ОЗУ плюс файл подкачки, в Windows — commit) и 22 ГБ ОЗУ (замер 01.12.2026 на ПК с RTX 3060 12 ГБ и "
-          + "32 ГБ ОЗУ). Лаунчер ничего не закрывает и файл подкачки не меняет: закройте лишние программы сами, если "
-          + "памяти мало."));
+        pcBody.append(h("p", { class: "home-pc__note" }, t("A Series S launch took about 26 GB of committed memory ")
+          + t("(RAM plus page file, commit in Windows) and 22 GB of RAM (measured 01.12.2026 on a PC with an RTX 3060 12 GB and ")
+          + t("32 GB of RAM). The launcher closes nothing and does not change the page file: close unneeded programs yourself if ")
+          + t("memory is low.")));
       }
     }
 
@@ -935,7 +952,7 @@ export default {
     function renderLast() {
       lastBody.replaceChildren();
       if (model.historyError) {
-        lastBody.append(ui.banner({ kind: "bad", title: "История запусков не прочиталась", text: model.historyError }));
+        lastBody.append(ui.banner({ kind: "bad", title: t("The launch history could not be read"), text: model.historyError }));
         return;
       }
       if (!model.history) {
@@ -945,10 +962,10 @@ export default {
       const runs = model.history.runs || [];
       const measured = runs.find((entry) => sceneOf(entry));
       if (!measured) {
-        lastBody.append(ui.emptyState({ icon: "chart", title: "Замеров пока нет",
-          text: runs.length ? `Последний запуск (${fmt.date(runs[0].when)}) до игровой сцены не дошёл: `
+        lastBody.append(ui.emptyState({ icon: "chart", title: t("No measurements yet"),
+          text: runs.length ? t`The last launch (${fmt.date(runs[0].when)}) did not reach the game scene: `
             + `${runs[0].verdict_text || fmt.DASH}.`
-            : "Цифры появятся после первого запуска, который дойдёт до игровой сцены." }));
+            : t("The numbers will appear after the first launch that reaches the game scene.") }));
         return;
       }
       const scene = sceneOf(measured);
@@ -958,49 +975,49 @@ export default {
         profile ? h("span", {}, ctx.icon("sliders"), profile) : null,
         measured.console ? h("span", {}, ctx.icon("monitor"), CONSOLE_NAMES[measured.console] || measured.console)
           : null,
-        known(scene.seconds) ? h("span", {}, ctx.icon("activity"), `сцена ${fmt.duration(scene.seconds)}, `
-          + `${fmt.count(scene.frames, "кадр", "кадра", "кадров")}`) : null,
+        known(scene.seconds) ? h("span", {}, ctx.icon("activity"), t`scene ${fmt.duration(scene.seconds)}, `
+          + `${fmt.count(scene.frames, ...pl("frame|frames"))}`) : null,
         ui.badge(measured.verdict_text ? measured.verdict_text.split(/[.;(]/)[0].trim() : fmt.DASH,
           measured.tone === "ok" ? "ok" : (measured.tone === "bad" ? "bad" : "warn")));
-      const absent = "этот запуск такой цифры не записал";
+      const absent = t("this launch did not record this number");
       const stats = ui.grid({ min: "10.5rem" },
-        ui.stat({ label: "Средний FPS", value: known(scene.fps_average) ? fmt.fps(scene.fps_average) : null,
-          unit: "кадр/с", tone: "gradient", size: "l", why: absent }),
-        ui.stat({ label: "Медиана", value: known(scene.fps_median) ? fmt.fps(scene.fps_median) : null,
-          unit: "кадр/с", size: "l", why: absent,
-          hint: known(scene.frame_ms_median) ? `кадр ${fmt.ms(scene.frame_ms_median)}` : "" }),
-        ui.stat({ label: "1\u00a0% худших кадров",
+        ui.stat({ label: t("Average FPS"), value: known(scene.fps_average) ? fmt.fps(scene.fps_average) : null,
+          unit: t("fps"), tone: "gradient", size: "l", why: absent }),
+        ui.stat({ label: t("Median"), value: known(scene.fps_median) ? fmt.fps(scene.fps_median) : null,
+          unit: t("fps"), size: "l", why: absent,
+          hint: known(scene.frame_ms_median) ? t`frame ${fmt.ms(scene.frame_ms_median)}` : "" }),
+        ui.stat({ label: t("1 % worst frames"),
           value: known(scene.fps_1_percent_low) ? fmt.fps(scene.fps_1_percent_low) : null,
-          unit: "кадр/с", size: "l", why: absent, hint: "средний FPS самых медленных 1\u00a0% кадров сцены" }),
-        ui.stat({ label: "0,1\u00a0% худших кадров",
+          unit: t("fps"), size: "l", why: absent, hint: t("average FPS of the slowest 1 % of scene frames") }),
+        ui.stat({ label: t("0.1 % worst frames"),
           value: known(scene.fps_01_percent_low) ? fmt.fps(scene.fps_01_percent_low) : null,
-          unit: "кадр/с", size: "l", why: "сборка этого запуска такой цифры не писала",
-          hint: known(scene.fps_01_percent_low) ? "средний FPS самых медленных 0,1\u00a0% кадров сцены" : "" }),
-        ui.stat({ label: "Самый долгий кадр", value: known(scene.frame_ms_longest)
+          unit: t("fps"), size: "l", why: t("this launch's build did not write this number"),
+          hint: known(scene.fps_01_percent_low) ? t("average FPS of the slowest 0.1 % of scene frames") : "" }),
+        ui.stat({ label: t("Longest frame"), value: known(scene.frame_ms_longest)
           ? fmt.ms(scene.frame_ms_longest).replace(/\s?(мс|с)$/, "") : null,
-        unit: known(scene.frame_ms_longest) ? (scene.frame_ms_longest >= 1000 ? "с" : "мс") : "",
+        unit: known(scene.frame_ms_longest) ? (scene.frame_ms_longest >= 1000 ? t("s") : t("ms")) : "",
         size: "l", why: absent, tone: known(scene.frame_ms_longest) && scene.frame_ms_longest >= 1000 ? "warn" : null }),
-        ui.stat({ label: "Кадров дольше 250 мс", value: known(scene.frames_of_250_ms_or_more)
+        ui.stat({ label: t("Frames longer than 250 ms"), value: known(scene.frames_of_250_ms_or_more)
           ? fmt.int(scene.frames_of_250_ms_or_more) : null, size: "l", why: absent,
-        hint: known(scene.frames_over_1_s) ? `из них дольше секунды: ${fmt.int(scene.frames_over_1_s)}` : "" }));
+        hint: known(scene.frames_over_1_s) ? t`of them longer than a second: ${fmt.int(scene.frames_over_1_s)}` : "" }));
       lastBody.append(head, stats);
       const byCause = obj(obj(measured.long_frames).by_cause);
       const causes = runnerSlice().causes || DEFAULT_CAUSES;
       const entries = Object.entries(byCause).filter(([, n]) => known(n));
       const total = entries.reduce((sum, [, n]) => sum + n, 0);
       if (!measured.long_frames) {
-        lastBody.append(h("p", { class: "muted" }, "Причины долгих кадров этот запуск не записал."));
+        lastBody.append(h("p", { class: "muted" }, t("This launch did not record the causes of long frames.")));
       } else if (!total) {
-        lastBody.append(h("p", { class: "muted" }, "Долгих кадров по разбору игры не было."));
+        lastBody.append(h("p", { class: "muted" }, t("The game's breakdown found no long frames.")));
       } else {
-        lastBody.append(h("h3", { class: "home-last__sub" }, "Чем были долгие кадры"),
+        lastBody.append(h("h3", { class: "home-last__sub" }, t("What the long frames were")),
           ui.table({
             dense: true,
-            caption: "Долгие кадры по причинам",
+            caption: t("Long frames by cause"),
             columns: [
-              { key: "cause", label: "Причина" },
-              { key: "count", label: "Кадров", align: "right", render: (row) => ui.num(fmt.int(row.count)) },
-              { key: "share", label: "Доля", align: "right", render: (row) => ui.num(fmt.percent(row.share)) },
+              { key: "cause", label: t("Cause") },
+              { key: "count", label: t("Frames"), align: "right", render: (row) => ui.num(fmt.int(row.count)) },
+              { key: "share", label: t("Share"), align: "right", render: (row) => ui.num(fmt.percent(row.share)) },
             ],
             rows: entries.sort((a, b) => b[1] - a[1]).map(([key, n]) => ({
               cause: causes[key] || key, count: n, share: total ? (100 * n) / total : null,
@@ -1009,8 +1026,8 @@ export default {
       }
       const newest = runs[0];
       if (newest && newest !== measured) {
-        lastBody.append(h("p", { class: "muted home-last__later" }, `Позже был запуск ${fmt.date(newest.when)} без `
-          + `кадров сцены: ${newest.verdict_text || fmt.DASH}.`));
+        lastBody.append(h("p", { class: "muted home-last__later" }, t`Later there was a launch ${fmt.date(newest.when)} without `
+          + t`scene frames: ${newest.verdict_text || fmt.DASH}.`));
       }
     }
 
@@ -1113,7 +1130,7 @@ export default {
         toEndBtn.setDisabled(true);
       } catch (err) {
         if (!(err && err.aborted)) {
-          logBox.setLines([`Журнал не загрузился: ${err.message || err}`]);
+          logBox.setLines([t`The log did not load: ${err.message || err}`]);
         }
       }
     }

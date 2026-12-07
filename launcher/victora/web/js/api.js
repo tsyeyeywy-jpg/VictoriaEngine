@@ -10,6 +10,8 @@
 // A request that fails throws ApiError: .message is the server's own Russian text ({"ok": false, "message": ...}),
 // .status the HTTP status (0 when the launcher did not answer at all), .details what the handler added.
 
+import { t } from "./i18n.js";
+
 const meta = document.querySelector('meta[name="victora-token"]');
 const TOKEN = meta ? meta.getAttribute("content") || "" : "";
 
@@ -26,7 +28,7 @@ function resolve(path, query) {
   const text = String(path);
   const url = new URL(text.startsWith("/") ? text : `/api/${text}`, window.location.origin);
   if (url.origin !== window.location.origin) {
-    throw new ApiError("Запрос не отправлен: лаунчер обращается только к самому себе.");
+    throw new ApiError(t("Request not sent: the launcher only talks to itself."));
   }
   for (const [key, value] of Object.entries(query || {})) {
     if (value !== null && value !== undefined) {
@@ -55,11 +57,11 @@ async function request(method, path, payload, options = {}) {
     response = await fetch(url, init);
   } catch (err) {
     if (err && err.name === "AbortError") {
-      const aborted = new ApiError("Запрос отменён.");
+      const aborted = new ApiError(t("Request cancelled."));
       aborted.aborted = true;
       throw aborted;
     }
-    throw new ApiError("Лаунчер не отвечает. Если его окно консоли закрыто, запустите VictoraLauncher.bat ещё раз.");
+    throw new ApiError(t("The launcher is not responding. If its console window was closed, run VictoraLauncher.bat again."));
   }
   let envelope = null;
   try {
@@ -68,10 +70,10 @@ async function request(method, path, payload, options = {}) {
     envelope = null;
   }
   if (!envelope || typeof envelope !== "object" || typeof envelope.ok !== "boolean") {
-    throw new ApiError(`Лаунчер ответил не так, как должен (HTTP ${response.status}).`, response.status);
+    throw new ApiError(t`The launcher answered in an unexpected way (HTTP ${response.status}).`, response.status);
   }
   if (!envelope.ok) {
-    throw new ApiError(envelope.message || `Запрос не выполнен (HTTP ${response.status}).`, response.status,
+    throw new ApiError(envelope.message || t`Request failed (HTTP ${response.status}).`, response.status,
       envelope.details);
   }
   return envelope.data;

@@ -7,14 +7,14 @@ Everything runs on 127.0.0.1 on a port the system picks, with a settings folder 
 can_run False: nothing is started, nothing of the user's settings is read or written, nothing goes to the internet.
 Most tests serve small backend modules written here (one that works, one that does not import, one whose state
 fails), so that what is tested is the server, not the other agents' modules; one test loads the real ones and only
-checks that /api/state answers with all nine named.
+checks that /api/state answers with all ten named.
 
 Covered: the page is served with the token, the cookie and the CSP; every file the page names is served; /api needs
 the token; a foreign Host, Origin or Sec-Fetch-Site is refused; static paths cannot leave the web folder; the JSON
 envelope and its errors; body limits; a failing module does not break /api/state; the event stream delivers what is
 published; jobs report progress, end with a result and can be cancelled; read_json/write_json round-trip and survive
 a corrupt file; the event bus never blocks; the argument checks and the small Windows helpers; the fourteen pages and
-nine modules the shell registers, with the Shader Center («Шейдеры») between «Графика» and «Управление», and the
+ten modules the shell registers, with the Shader Center («Шейдеры») between «Графика» and «Управление», and the
 shapes its backend gives the other modules (gate, control).
 """
 from __future__ import annotations
@@ -42,7 +42,8 @@ WEB = os.path.join(VICTORA, "web")
 # The shell's pages in the order app.js lists them, and the backend modules in their load order.
 PAGES = ("home", "install", "system", "graphics", "shaders", "controls", "mods", "saves", "monitor", "logs", "tools",
          "storage", "settings", "about")
-MODULES = ("install", "config", "hardware", "runner", "controls", "library", "maintenance", "shaders", "appearance")
+MODULES = ("install", "runtimes", "config", "hardware", "runner", "controls", "library", "maintenance", "shaders",
+           "appearance")
 
 
 def _load(name: str, path: str):
@@ -333,7 +334,7 @@ class ServerTest(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()):     # the handler's traceback is expected
             status, _h, body = run.get("/api/alpha/crash")
         self.assertEqual(status, 500)
-        self.assertTrue(envelope(body)["message"].startswith("Внутренняя ошибка лаунчера"))
+        self.assertTrue(envelope(body)["message"].startswith("Internal launcher error"), envelope(body)["message"])
         status, _h, body = run.get("/api/alpha/nan")
         self.assertEqual(envelope(body)["data"], {"value": None})
         status, _h, _b = run.get("/api/alpha/echo")
@@ -346,9 +347,9 @@ class ServerTest(unittest.TestCase):
 
     def test_post_bodies(self):
         run = self.run_
-        status, _h, body = run.post("/api/alpha/echo", {"текст": "да", "n": [1, 2]})
+        status, _h, body = run.post("/api/alpha/echo", {'text': 'yes', "n": [1, 2]})
         self.assertEqual(status, 200)
-        self.assertEqual(envelope(body)["data"], {"echo": {"текст": "да", "n": [1, 2]}})
+        self.assertEqual(envelope(body)["data"], {"echo": {'text': 'yes', "n": [1, 2]}})
         status, _h, body = run.post("/api/alpha/echo", raw=b"")
         self.assertEqual(envelope(body)["data"], {"echo": {}})
         status, _h, _b = run.post("/api/alpha/echo", raw=b"x" * (server.MAX_BODY + 1))
@@ -528,7 +529,7 @@ class ContextFilesTest(unittest.TestCase):
         self.assertFalse(self.ctx.game_running(), "an isolated context never looks at the PC's processes")
 
     def test_read_write_round_trip(self):
-        data = {"accent": "pink", "текст": "привет", "list": [1, 2.5, None, True]}
+        data = {"accent": "pink", 'text': "привет", "list": [1, 2.5, None, True]}
         self.ctx.write_json("prefs", data)
         self.assertEqual(self.ctx.read_json("prefs", {}), data)
         self.assertEqual(self.ctx.read_json("prefs.json", {}), data)
@@ -600,15 +601,15 @@ class ContextFilesTest(unittest.TestCase):
     def test_the_refusal_names_a_shader_preparation(self):
         self.ctx.modules["runner"] = types.SimpleNamespace(is_running=lambda: True, busy_kind=lambda: "prepare")
         with self.assertRaises(common.ApiError) as refused:
-            self.ctx.require_no_game("очистить кэш")
+            self.ctx.require_no_game("clear the cache")
         self.assertEqual(refused.exception.status, 409)
-        self.assertTrue(refused.exception.message.startswith("Идёт подготовка шейдеров"), refused.exception.message)
+        self.assertTrue(refused.exception.message.startswith('Shader preparation is running'), refused.exception.message)
         self.ctx.modules["runner"] = types.SimpleNamespace(is_running=lambda: True, busy_kind=lambda: "play")
         with self.assertRaises(common.ApiError) as refused:
-            self.ctx.require_no_game("очистить кэш")
-        self.assertEqual(refused.exception.message, "Игра запущена: закройте её, чтобы очистить кэш.")
+            self.ctx.require_no_game("clear the cache")
+        self.assertEqual(refused.exception.message, "The game is running: close it to clear the cache.")
         self.ctx.modules["runner"] = types.SimpleNamespace(is_running=lambda: False, busy_kind=lambda: None)
-        self.ctx.require_no_game("очистить кэш")
+        self.ctx.require_no_game("clear the cache")
 
     def test_preview_starts_nothing(self):
         with self.assertRaises(common.ApiError) as refused:
@@ -618,7 +619,7 @@ class ContextFilesTest(unittest.TestCase):
         self.assertEqual(common.preview(["a", 1]), {"preview": True, "would_run": ["a", "1"]})
         self.assertEqual(self.ctx.open_folder(self.tmp), {"preview": True, "would_open": self.tmp})
         with self.assertRaises(common.ApiError):
-            self.ctx.pick_folder("Папка")
+            self.ctx.pick_folder('Folder')
 
 
 class BusTest(unittest.TestCase):
@@ -673,7 +674,7 @@ class HelpersTest(unittest.TestCase):
             with self.assertRaises(common.ApiError) as refused:
                 call()
             self.assertEqual(refused.exception.status, 400)
-            self.assertRegex(refused.exception.message, "[а-яА-Я]", "the message is for the user, in Russian")
+            self.assertRegex(refused.exception.message, "[A-Za-z]{3}", "the message is for the user")
 
     def test_processes_windows_memory_and_disks(self):
         self.assertTrue(common.process_alive(os.getpid()))
@@ -779,7 +780,7 @@ class StopTest(unittest.TestCase):
 
 class RealModulesTest(unittest.TestCase):
     """The backend modules of the checkout (the other agents' work): whatever state they are in, /api/state answers
-    and names all nine."""
+    and names all ten."""
 
     def test_state_names_every_module(self):
         tmp = tempfile.mkdtemp(prefix="victora-real-")
@@ -800,27 +801,39 @@ def _read_web(*parts: str) -> str:
         return f.read()
 
 
+def _ru(english: str) -> str:
+    """The Russian the page shows for an English text of its code (web/js/i18n/ru.js, the catalog web/js/i18n.js
+    reads); the English itself when the catalog lacks it."""
+    text = _read_web("js", "i18n", "ru.js")
+    catalog = json.loads(text[text.index("export default") + len("export default"):].strip().rstrip(";"))
+    return catalog.get(english, english)
+
+
 class ShellRegistrationTest(unittest.TestCase):
-    """The fourteen pages of the shell and the nine backend modules: the Shader Center's page («Шейдеры») stands
+    """The fourteen pages of the shell and the ten backend modules: the Shader Center's page («Шейдеры») stands
     between «Графика» and «Управление» on the rail, its module between maintenance and appearance."""
 
-    def test_the_nine_modules_in_their_order(self):
+    def test_the_ten_modules_in_their_order(self):
         self.assertEqual(common.MODULES, MODULES)
 
     def test_the_shell_lists_fourteen_pages(self):
         app_js = _read_web("js", "app.js")
-        entries = re.findall(r'\{ id: "([a-z]+)", title: "([^"]+)", icon: "([a-z-]+)", order: (\d+) \}', app_js)
+        # The titles are English in the code, t("Shaders"), and Russian on the page by the catalog.
+        entries = [(page, title, icon, order) for page, title, icon, order in
+                   re.findall(r'\{ id: "([a-z]+)", title: t\("([^"]+)"\), icon: "([a-z-]+)", order: (\d+) \}', app_js)]
         self.assertEqual(tuple(entry[0] for entry in entries), PAGES)
-        self.assertIn(("shaders", "Шейдеры", "layers", "25"), entries)
+        self.assertIn(("shaders", "Shaders", "layers", "25"), entries)
         orders = [int(entry[3]) for entry in entries]
         self.assertEqual(len(set(orders)), len(orders), "two pages share an order")
         rail = [entry[1] for entry in sorted(entries, key=lambda entry: int(entry[3]))]
-        at = rail.index("Шейдеры")
-        self.assertEqual(rail[at - 1:at + 2], ["Графика", "Шейдеры", "Управление"])
+        at = rail.index('Shaders')
+        self.assertEqual(rail[at - 1:at + 2], ['Graphics', 'Shaders', 'Controls'])
         names = re.search(r"const MODULE_NAMES = \{(.*?)\};", app_js, re.S)
         self.assertIsNotNone(names, "app.js names the modules for its banner")
-        self.assertEqual(sorted(re.findall(r"\b([a-z]+): \"", names.group(1))), sorted(MODULES))
-        self.assertIn('shaders: "Шейдеры"', names.group(1))
+        self.assertEqual(sorted(re.findall(r"\b([a-z]+): t\(\"", names.group(1))), sorted(MODULES))
+        shaders = re.search(r'\bshaders: t\("([^"]+)"\)', names.group(1))
+        self.assertIsNotNone(shaders)
+        self.assertEqual(shaders.group(1), "Shaders")
         self.assertRegex(_read_web("js", "icons.js"), r"\blayers: '", "the rail's icon is drawn")
 
     def test_index_links_every_page_style_once(self):
@@ -830,9 +843,12 @@ class ShellRegistrationTest(unittest.TestCase):
     def test_the_page_module_says_its_place(self):
         # app.js takes a page module's own title, icon and order over its list's: the two must agree.
         text = _read_web("js", "pages", "shaders.js")
-        for pattern in (r'\bid: "shaders"', r'\btitle: "Шейдеры"', r'\bicon: "layers"', r"\border: 25\b",
+        for pattern in (r'\bid: "shaders"', r'\bicon: "layers"', r"\border: 25\b",
                         r"export default \{", r"\bmount\(el, ctx\)"):
             self.assertRegex(text, pattern)
+        title = re.search(r'\btitle: t\("([^"]+)"\),\s*icon: "layers"', text)
+        self.assertIsNotNone(title, "the page names its title for the rail")
+        self.assertEqual(title.group(1), "Shaders")
         self.assertTrue(os.path.isfile(os.path.join(WEB, "css", "pages", "shaders.css")))
 
 
@@ -893,7 +909,7 @@ class ShaderCenterTest(unittest.TestCase):
             with self.assertRaises(common.ApiError, msg=request) as refused:
                 self.module.control(self.ctx, request, jobs)
             self.assertIn(refused.exception.status, (409, 503), request)
-            self.assertRegex(refused.exception.message, "[а-яА-Я]", "the message is for the user, in Russian")
+            self.assertRegex(refused.exception.message, "[A-Za-z]{3}", "the message is for the user")
         for request, jobs in (("nosuch", None), ("", None), ("jobs", 0), ("jobs", 15), ("jobs", None)):
             with self.assertRaises(common.ApiError, msg=f"{request} {jobs}") as refused:
                 self.module.control(self.ctx, request, jobs)

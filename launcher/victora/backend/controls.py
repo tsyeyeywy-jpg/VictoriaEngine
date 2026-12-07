@@ -63,6 +63,7 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 FILE = "controls"           # <settings folder>\controls.json
 VERSION = 1
@@ -87,20 +88,20 @@ _ORDER = {name: index for index, name in enumerate(KEY_NAMES)}
 
 # Full name and the text on a key cap. Letters and digits are themselves.
 _LABELS = {
-    "Space": ("Пробел", "Пробел"), "Enter": ("Enter", "Enter"), "Esc": ("Esc", "Esc"), "Tab": ("Tab", "Tab"),
-    "Back": ("Backspace", "Backspace"), "LShift": ("Левый Shift", "Л Shift"), "RShift": ("Правый Shift", "П Shift"),
-    "LCtrl": ("Левый Ctrl", "Л Ctrl"), "RCtrl": ("Правый Ctrl", "П Ctrl"), "LAlt": ("Левый Alt", "Л Alt"),
-    "RAlt": ("Правый Alt", "П Alt"), "Caps": ("Caps Lock", "Caps Lock"), "Up": ("Стрелка вверх", "↑"),
-    "Down": ("Стрелка вниз", "↓"), "Left": ("Стрелка влево", "←"), "Right": ("Стрелка вправо", "→"),
+    "Space": (Msg('Space'), Msg('Space')), "Enter": ("Enter", "Enter"), "Esc": ("Esc", "Esc"), "Tab": ("Tab", "Tab"),
+    "Back": ("Backspace", "Backspace"), "LShift": (Msg('Left Shift'), Msg('L Shift')), "RShift": (Msg('Right Shift'), Msg('R Shift')),
+    "LCtrl": (Msg('Left Ctrl'), Msg('L Ctrl')), "RCtrl": (Msg('Right Ctrl'), Msg('R Ctrl')), "LAlt": (Msg('Left Alt'), Msg('L Alt')),
+    "RAlt": (Msg('Right Alt'), Msg('R Alt')), "Caps": ("Caps Lock", "Caps Lock"), "Up": (Msg('Up arrow'), "↑"),
+    "Down": (Msg('Down arrow'), "↓"), "Left": (Msg('Left arrow'), "←"), "Right": (Msg('Right arrow'), "→"),
     "Insert": ("Insert", "Ins"), "Delete": ("Delete", "Del"), "Home": ("Home", "Home"), "End": ("End", "End"),
     "PageUp": ("Page Up", "PgUp"), "PageDown": ("Page Down", "PgDn"),
-    "Mouse1": ("Левая кнопка мыши", "ЛКМ"), "Mouse2": ("Правая кнопка мыши", "ПКМ"),
-    "Mouse3": ("Средняя кнопка мыши (колесо)", "СКМ"), "Mouse4": ("Боковая кнопка мыши «назад»", "Мышь 4"),
-    "Mouse5": ("Боковая кнопка мыши «вперёд»", "Мышь 5"),
-    "Comma": ("Запятая", ","), "Period": ("Точка", "."), "Slash": ("Косая черта", "/"),
-    "Semicolon": ("Точка с запятой", ";"), "Quote": ("Апостроф", "'"), "LBracket": ("Открывающая скобка", "["),
-    "RBracket": ("Закрывающая скобка", "]"), "Backslash": ("Обратная косая черта", "\\"), "Minus": ("Минус", "-"),
-    "Equals": ("Равно", "="), "Grave": ("Гравис", "`"),
+    "Mouse1": (Msg('Left mouse button'), Msg('LMB')), "Mouse2": (Msg('Right mouse button'), Msg('RMB')),
+    "Mouse3": (Msg('Middle mouse button (wheel)'), Msg('MMB')), "Mouse4": (Msg('Side mouse button "back"'), Msg('Mouse 4')),
+    "Mouse5": (Msg('Side mouse button "forward"'), Msg('Mouse 5')),
+    "Comma": (Msg('Comma'), ","), "Period": (Msg('Period'), "."), "Slash": (Msg('Slash'), "/"),
+    "Semicolon": (Msg('Semicolon'), ";"), "Quote": (Msg('Apostrophe'), "'"), "LBracket": (Msg('Left bracket'), "["),
+    "RBracket": (Msg('Right bracket'), "]"), "Backslash": (Msg('Backslash'), "\\"), "Minus": (Msg('Minus'), "-"),
+    "Equals": (Msg('Equals'), "="), "Grave": (Msg('Grave accent'), "`"),
 }
 # The letter on the same key of the Russian (ЙЦУКЕН) layout: Windows gives these keys the virtual key of the Latin
 # letter or sign, so W is the key with Ц on it.
@@ -109,16 +110,16 @@ _CYRILLIC.update({"LBracket": "Х", "RBracket": "Ъ", "Semicolon": "Ж", "Quote"
                   "Grave": "Ё", "Slash": "."})
 
 GROUPS = (
-    ("letters", "Буквы", LETTERS),
-    ("digits", "Цифры", DIGITS),
-    ("modifiers", "Пробел, Enter, Shift, Ctrl, Alt", ("Space", "Enter", "Esc", "Tab", "Back", "Caps", "LShift",
+    ("letters", Msg('Letters'), LETTERS),
+    ("digits", Msg('Digits'), DIGITS),
+    ("modifiers", Msg('Space, Enter, Shift, Ctrl, Alt'), ("Space", "Enter", "Esc", "Tab", "Back", "Caps", "LShift",
                                                      "RShift", "LCtrl", "RCtrl", "LAlt", "RAlt")),
-    ("navigation", "Стрелки и навигация", ("Up", "Down", "Left", "Right", "Insert", "Delete", "Home", "End",
+    ("navigation", Msg('Arrows and navigation'), ("Up", "Down", "Left", "Right", "Insert", "Delete", "Home", "End",
                                            "PageUp", "PageDown")),
-    ("mouse", "Мышь", ("Mouse1", "Mouse2", "Mouse3", "Mouse4", "Mouse5")),
-    ("numpad", "Цифровой блок", NUMPAD),
+    ("mouse", Msg('Mouse'), ("Mouse1", "Mouse2", "Mouse3", "Mouse4", "Mouse5")),
+    ("numpad", Msg('Numpad'), NUMPAD),
     ("function", "F1–F12", FKEYS),
-    ("signs", "Знаки", ("Comma", "Period", "Slash", "Semicolon", "Quote", "LBracket", "RBracket", "Backslash",
+    ("signs", Msg('Symbols'), ("Comma", "Period", "Slash", "Semicolon", "Quote", "LBracket", "RBracket", "Backslash",
                         "Minus", "Equals", "Grave")),
 )
 
@@ -146,10 +147,10 @@ MOUSE_BUTTONS = {"0": "Mouse1", "1": "Mouse3", "2": "Mouse2", "3": "Mouse4", "4"
 
 # Keys the runtime reads itself, whatever they stand for (GetAsyncKeyState on the key as pressed).
 RESERVED = {
-    "F1": "открывает и закрывает меню настроек рантайма",
-    "F3": "показывает и прячет панель с цифрами (когда она включена)",
-    "F4": "открывает меню трейнера",
-    "F9": "снимает кадр для отладки (когда задана папка снимков)",
+    "F1": Msg('opens and closes the runtime settings menu'),
+    "F3": Msg('shows and hides the numbers panel (when it is on)'),
+    "F4": Msg('opens the trainer menu'),
+    "F9": Msg('takes a debug frame capture (when a captures folder is set)'),
 }
 ALT_HELD_BACK = ("Tab", "Enter", "Space", "Esc")   # kbm.rs WITH_ALT
 
@@ -163,7 +164,7 @@ def key_name(text) -> str | None:
 
 def label(key: str | None) -> str:
     if key is None:
-        return "ничего"
+        return Msg('nothing')
     return _LABELS.get(key, (key, key))[0]
 
 
@@ -172,35 +173,35 @@ def label(key: str | None) -> str:
 # Pad inputs: id -> (as shown, what the title does with it on foot, in a vehicle, category on foot, in a vehicle).
 # The meanings are docs/gameinput.md's pad table; "not known" where it says so.
 PAD = {
-    "ls_up": ("Левый стик ↑", "Идти вперёд", "Наклон вперёд на мотоцикле, нос вниз в воздухе", "move", "drive"),
-    "ls_down": ("Левый стик ↓", "Идти назад", "Наклон назад, нос вверх", "move", "drive"),
-    "ls_left": ("Левый стик ←", "Идти влево", "Руль влево (в воздухе — крен)", "move", "drive"),
-    "ls_right": ("Левый стик →", "Идти вправо", "Руль вправо (в воздухе — крен)", "move", "drive"),
-    "rs_up": ("Правый стик ↑", "Камера вверх", "Камера вверх", "camera", "camera"),
-    "rs_down": ("Правый стик ↓", "Камера вниз", "Камера вниз", "camera", "camera"),
-    "rs_left": ("Правый стик ←", "Камера влево", "Камера влево", "camera", "camera"),
-    "rs_right": ("Правый стик →", "Камера вправо", "Камера вправо", "camera", "camera"),
-    "ls_click": ("Нажатие левого стика", "Бег", "Сигнал", "move", "drive"),
-    "rs_click": ("Нажатие правого стика", "Оглянуться (при прицеливании — приближение)", "Оглянуться назад",
+    "ls_up": (Msg('Left stick ↑'), Msg('Walk forward'), Msg('Lean forward on a motorcycle, nose down in the air'), "move", "drive"),
+    "ls_down": (Msg('Left stick ↓'), Msg('Walk back'), Msg('Lean back, nose up'), "move", "drive"),
+    "ls_left": (Msg('Left stick ←'), Msg('Walk left'), Msg('Steer left (in the air — roll)'), "move", "drive"),
+    "ls_right": (Msg('Left stick →'), Msg('Walk right'), Msg('Steer right (in the air — roll)'), "move", "drive"),
+    "rs_up": (Msg('Right stick ↑'), Msg('Camera up'), Msg('Camera up'), "camera", "camera"),
+    "rs_down": (Msg('Right stick ↓'), Msg('Camera down'), Msg('Camera down'), "camera", "camera"),
+    "rs_left": (Msg('Right stick ←'), Msg('Camera left'), Msg('Camera left'), "camera", "camera"),
+    "rs_right": (Msg('Right stick →'), Msg('Camera right'), Msg('Camera right'), "camera", "camera"),
+    "ls_click": (Msg('Left stick press'), Msg('Sprint'), Msg('Horn'), "move", "drive"),
+    "rs_click": (Msg('Right stick press'), Msg('Look back (when aiming — zoom)'), Msg('Look behind'),
                  "camera", "camera"),
-    "a": ("A", "Прыжок, подъём; в меню — «принять»", "Ручной тормоз; в меню — «принять»", "move", "drive"),
-    "b": ("B", "Присесть; в меню — «назад»", "Пригнуться, фары; в меню — «назад»", "move", "drive"),
-    "x": ("X", "Перезарядка, ближний бой", "Кнопка X: что она делает в транспорте, не известно", "combat", "other"),
-    "y": ("Y", "Взаимодействие, сесть в транспорт", "Выйти из транспорта", "actions", "actions"),
-    "lb": ("LB", "Колесо оружия (удерживать), убрать оружие", "Колесо оружия", "combat", "combat"),
-    "rb": ("RB", "Укрытие", "Стрельба из транспорта", "combat", "combat"),
-    "lt": ("LT", "Прицеливание", "Тормоз, задний ход", "combat", "drive"),
-    "rt": ("RT", "Стрельба", "Газ", "combat", "drive"),
-    "dpad_up": ("Крестовина ↑", "Телефон", "Телефон", "menus", "menus"),
-    "dpad_down": ("Крестовина ↓", "Интерфейс и задание", "Интерфейс и задание", "menus", "menus"),
-    "dpad_left": ("Крестовина ←", "Меню радио", "Меню радио", "menus", "menus"),
-    "dpad_right": ("Крестовина →", "Меню напарника", "Меню напарника", "menus", "menus"),
-    "menu": ("Menu", "Пауза", "Пауза", "menus", "menus"),
-    "view": ("View", "Карта", "Карта", "menus", "menus"),
+    "a": ("A", Msg('Jump, climb; in menus — "accept"'), Msg('Handbrake; in menus — "accept"'), "move", "drive"),
+    "b": ("B", Msg('Crouch; in menus — "back"'), Msg('Duck, headlights; in menus — "back"'), "move", "drive"),
+    "x": ("X", Msg('Reload, melee'), Msg('X button: what it does in vehicles is not known'), "combat", "other"),
+    "y": ("Y", Msg('Interact, enter vehicle'), Msg('Exit vehicle'), "actions", "actions"),
+    "lb": ("LB", Msg('Weapon wheel (hold), holster weapon'), Msg('Weapon wheel'), "combat", "combat"),
+    "rb": ("RB", Msg('Cover'), Msg('Shoot from vehicle'), "combat", "combat"),
+    "lt": ("LT", Msg('Aim'), Msg('Brake, reverse'), "combat", "drive"),
+    "rt": ("RT", Msg('Shoot'), Msg('Throttle'), "combat", "drive"),
+    "dpad_up": (Msg('D-pad ↑'), Msg('Phone'), Msg('Phone'), "menus", "menus"),
+    "dpad_down": (Msg('D-pad ↓'), Msg('Interface and mission'), Msg('Interface and mission'), "menus", "menus"),
+    "dpad_left": (Msg('D-pad ←'), Msg('Radio menu'), Msg('Radio menu'), "menus", "menus"),
+    "dpad_right": (Msg('D-pad →'), Msg('Partner menu'), Msg('Partner menu'), "menus", "menus"),
+    "menu": ("Menu", Msg('Pause'), Msg('Pause'), "menus", "menus"),
+    "view": ("View", Msg('Map'), Msg('Map'), "menus", "menus"),
 }
 CATEGORIES = (
-    ("move", "Движение"), ("drive", "Вождение"), ("combat", "Оружие и бой"), ("actions", "Действия"),
-    ("camera", "Камера"), ("menus", "Телефон, карта и меню"), ("other", "Прочее"),
+    ("move", Msg('Movement')), ("drive", Msg('Driving')), ("combat", Msg('Weapons and combat')), ("actions", Msg('Actions')),
+    ("camera", Msg('Camera')), ("menus", Msg('Phone, map and menus')), ("other", Msg('Other')),
 )
 
 # kbm.rs, in the code's order: (key, pad input).
@@ -232,26 +233,26 @@ CONTEXTS = ("foot", "vehicle")
 
 # What a key of the tables does beyond its pad input (kbm.rs and gameinput.rs).
 KEY_NOTES = {
-    "Esc": "Сама клавиша Esc ещё и отпускает мышь из окна игры — переназначение этого не меняет.",
-    "F": "Пока рантайм не знает, где игрок, эта кнопка ещё и возвращает пешие клавиши после Caps Lock.",
-    "Mouse1": "Щелчок, которым окно игры забирает мышь, в игру не идёт.",
-    "I": "Оставлена от прежней раскладки: в GTA V на этой клавише ничего нет.",
-    "J": "Оставлена от прежней раскладки: в GTA V на этой клавише ничего нет.",
-    "K": "Оставлена от прежней раскладки: в GTA V на этой клавише ничего нет.",
-    "L": "Оставлена от прежней раскладки: в GTA V на этой клавише ничего нет.",
-    "Y": "Оставлена от прежней раскладки (кнопка Y геймпада).",
-    "Num8": "Как левый Shift в транспорте (клавиши самолёта в GTA V).",
-    "Num5": "Как левый Ctrl в транспорте (клавиши самолёта в GTA V).",
+    "Esc": Msg('The Esc key itself also releases the mouse from the game window — remapping does not change that.'),
+    "F": Msg('While the runtime does not know where the player is, this button also brings back the on-foot keys after Caps Lock.'),
+    "Mouse1": Msg('The click with which the game window captures the mouse does not reach the game.'),
+    "I": Msg('Left over from the earlier layout: in GTA V there is nothing on this key.'),
+    "J": Msg('Left over from the earlier layout: in GTA V there is nothing on this key.'),
+    "K": Msg('Left over from the earlier layout: in GTA V there is nothing on this key.'),
+    "L": Msg('Left over from the earlier layout: in GTA V there is nothing on this key.'),
+    "Y": Msg("Left over from the earlier layout (the gamepad's Y button)."),
+    "Num8": Msg('Like left Shift in vehicles (the aircraft keys in GTA V).'),
+    "Num5": Msg('Like left Ctrl in vehicles (the aircraft keys in GTA V).'),
 }
 
 
 # Keys whose purpose kbm.rs gives beside their pad input ("Phone and menus: accept, back"): the same button, said
 # the way the key is meant, and filed with the menus.
 KEY_DOES = {
-    ("Enter", "foot"): "«Принять» в меню и телефоне (кнопка A: в игре — прыжок)",
-    ("Enter", "vehicle"): "«Принять» в меню и телефоне (кнопка A: в игре — ручной тормоз)",
-    ("Back", "foot"): "«Назад» в меню и телефоне (кнопка B: в игре — присесть)",
-    ("Back", "vehicle"): "«Назад» в меню и телефоне (кнопка B: в игре — пригнуться, фары)",
+    ("Enter", "foot"): Msg('"Accept" in menus and the phone (the A button: in game — jump)'),
+    ("Enter", "vehicle"): Msg('"Accept" in menus and the phone (the A button: in game — handbrake)'),
+    ("Back", "foot"): Msg('"Back" in menus and the phone (the B button: in game — crouch)'),
+    ("Back", "vehicle"): Msg('"Back" in menus and the phone (the B button: in game — duck, headlights)'),
 }
 KEY_CATEGORY = {"Enter": "menus", "Back": "menus"}
 
@@ -291,13 +292,13 @@ def meaning(layout: str, context: str, key: str | None) -> str | None:
 def both_meanings(layout: str, key: str | None) -> str:
     """"Пешком: ...; в транспорте: ..." of a layout key, for a list of changes."""
     if key is None:
-        return "ничего"
+        return Msg('nothing')
     foot, vehicle = meaning(layout, "foot", key), meaning(layout, "vehicle", key)
     if foot is None and vehicle is None:
-        return "ничего"
+        return Msg('nothing')
     if foot == vehicle:
         return foot
-    return f"пешком: {foot or 'ничего'}; в транспорте: {vehicle or 'ничего'}"
+    return tr('on foot: {0}; in vehicles: {1}', (foot or Msg('nothing')), (vehicle or Msg('nothing')))
 
 
 def layout_rows(layout: str) -> list[dict]:
@@ -324,29 +325,29 @@ def layout_rows(layout: str) -> list[dict]:
 
 OPTIONS = {
     "mouse_sensitivity": {"kind": "number", "default": 1.0, "min": 0.1, "max": 10.0, "digits": 2,
-                          "env": "LEONIDA_MOUSE_SENSITIVITY", "label": "Чувствительность мыши", "group": "mouse"},
+                          "env": "LEONIDA_MOUSE_SENSITIVITY", "label": Msg('Mouse sensitivity'), "group": "mouse"},
     "mouse_invert_y": {"kind": "bool", "default": False, "env": "LEONIDA_MOUSE_INVERT_Y", "set": "1",
-                       "label": "Инверсия по вертикали", "group": "mouse"},
+                       "label": Msg('Invert vertical'), "group": "mouse"},
     "mouse_curve": {"kind": "number", "default": 0.6, "min": 0.2, "max": 2.0, "digits": 2,
-                    "env": "LEONIDA_MOUSE_CURVE", "label": "Кривая отклика", "group": "mouse"},
+                    "env": "LEONIDA_MOUSE_CURVE", "label": Msg('Response curve'), "group": "mouse"},
     "mouse_deadzone": {"kind": "number", "default": 0.24, "min": 0.0, "max": 0.9, "digits": 2,
-                       "env": "LEONIDA_MOUSE_DEADZONE", "label": "Начальное отклонение стика", "group": "mouse"},
+                       "env": "LEONIDA_MOUSE_DEADZONE", "label": Msg('Initial stick deflection'), "group": "mouse"},
     "mouse_look": {"kind": "bool", "default": True, "env": "LEONIDA_MOUSE_LOOK", "set": "0",
-                   "label": "Обзор мышью", "group": "mouse"},
+                   "label": Msg('Mouse look'), "group": "mouse"},
     "kbm_layout": {"kind": "choice", "default": "gta", "choices": LAYOUTS, "env": "LEONIDA_KBM",
-                   "values": {"classic": "classic"}, "label": "Раскладка клавиатуры", "group": "keyboard"},
+                   "values": {"classic": "classic"}, "label": Msg('Keyboard layout'), "group": "keyboard"},
     "kbm_drive": {"kind": "choice", "default": "auto", "choices": ("auto", "on", "off"), "env": "LEONIDA_KBM_DRIVE",
-                  "values": {"on": "on", "off": "off"}, "label": "Таблица транспорта", "group": "keyboard"},
+                  "values": {"on": "on", "off": "off"}, "label": Msg('Vehicle table'), "group": "keyboard"},
     "kbm_settle_ms": {"kind": "int", "default": 400, "min": 0, "max": 3000, "env": "LEONIDA_KBM_SETTLE_MS",
-                      "label": "Пауза при смене таблицы", "group": "keyboard"},
+                      "label": Msg('Pause when the table changes'), "group": "keyboard"},
     "prompts": {"kind": "choice", "default": "auto", "choices": ("auto", "keyboard", "xbox", "playstation"),
                 "env": "LEONIDA_PROMPTS", "values": {"keyboard": "keyboard", "xbox": "xbox",
                                                      "playstation": "playstation"},
-                "label": "Подсказки кнопок", "group": "prompts"},
+                "label": Msg('Button prompts'), "group": "prompts"},
     "prompts_live": {"kind": "bool", "default": True, "env": "LEONIDA_PROMPTS_LIVE", "set": "0",
-                     "label": "Подсказки меняются на лету", "group": "prompts"},
+                     "label": Msg('Prompts change on the fly'), "group": "prompts"},
     "one_pad": {"kind": "bool", "default": True, "env": "LEONIDA_ONE_PAD", "set": "0",
-                "label": "Все устройства — один игрок", "group": "gamepad"},
+                "label": Msg('All devices — one player'), "group": "gamepad"},
 }
 GROUP_OPTIONS = {group: tuple(name for name, spec in OPTIONS.items() if spec["group"] == group)
                  for group in ("mouse", "keyboard", "prompts", "gamepad")}
@@ -358,8 +359,10 @@ def _number_text(value: float, digits: int = 2) -> str:
     return text if text not in ("", "-0") else "0"
 
 
-def _russian_number(value: float) -> str:
-    return _number_text(value, 2).replace(".", ",")
+def _shown_number(value: float) -> str:
+    """The number as the interface writes it: "1.5" in English, "1,5" in Russian."""
+    text = _number_text(value, 2)
+    return text.replace(".", ",") if common.language() == "ru" else text
 
 
 def _default(name: str):
@@ -370,31 +373,31 @@ def parse_option(name: str, value):
     """`value` for the option `name` as the page sent it; ApiError (400, Russian) when it is not one."""
     spec = OPTIONS.get(name) if isinstance(name, str) else None
     if spec is None:
-        raise ApiError(f"Нет такой настройки управления: «{name}».")
+        raise ApiError(tr('No such control setting: "{0}".', (name)))
     title = spec["label"]
     kind = spec["kind"]
     if kind == "bool":
         if isinstance(value, bool):
             return value
-        raise ApiError(f"«{title}»: нужно значение «да» или «нет».")
+        raise ApiError(tr('"{0}": the value must be "yes" or "no".', (title)))
     if kind == "choice":
         if isinstance(value, str) and value in spec["choices"]:
             return value
-        raise ApiError(f"«{title}»: такого значения нет. Возможные: {', '.join(spec['choices'])}.")
+        raise ApiError(tr('"{0}": no such value. Possible: {1}.', (title), (', '.join(spec['choices']))))
     if isinstance(value, str):
         try:
             value = float(value.strip().replace(",", "."))
         except ValueError:
-            raise ApiError(f"«{title}»: нужно число.") from None
+            raise ApiError(tr('"{0}": a number is needed.', (title))) from None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value in (
             float("inf"), float("-inf")):
-        raise ApiError(f"«{title}»: нужно число.")
+        raise ApiError(tr('"{0}": a number is needed.', (title)))
     if kind == "int":
         if float(value) != int(value):
-            raise ApiError(f"«{title}»: нужно целое число.")
+            raise ApiError(tr('"{0}": an integer is needed.', (title)))
         value = int(value)
     if value < spec["min"] or value > spec["max"]:
-        raise ApiError(f"«{title}»: допустимо от {_russian_number(spec['min'])} до {_russian_number(spec['max'])}.")
+        raise ApiError(tr('"{0}": allowed from {1} to {2}.', (title), (_shown_number(spec['min'])), (_shown_number(spec['max']))))
     return value if kind == "int" else round(float(value), spec.get("digits", 2))
 
 
@@ -444,10 +447,10 @@ def parse_pairs(pairs, strict: bool = True) -> dict:
     wins, as the runtime reads it."""
     if not isinstance(pairs, list):
         if strict:
-            raise ApiError("Список переназначений должен быть списком пар «клавиша → как какая».")
+            raise ApiError(Msg('The remap list must be a list of "key → as which" pairs.'))
         return {}
     if strict and len(pairs) > MAX_PAIRS:
-        raise ApiError(f"В списке больше {MAX_PAIRS} пар.")
+        raise ApiError(tr('The list has more than {0} pairs.', (MAX_PAIRS)))
     mapping: dict = {}
     for index, pair in enumerate(pairs, 1):
         source = target = None
@@ -461,10 +464,10 @@ def parse_pairs(pairs, strict: bool = True) -> dict:
         if not known:
             if strict:
                 shown = f"{pair.get('from')}:{pair.get('to')}" if isinstance(pair, dict) else str(pair)
-                raise ApiError(f"Пара {index} («{shown[:60]}»): такой клавиши нет в списке рантайма.")
+                raise ApiError(tr('Pair {0} ("{1}"): there is no such key in the runtime\'s list.', (index), (shown[:60])))
             continue
         if strict and source in mapping:
-            raise ApiError(f"Клавиша «{label(source)}» названа в списке дважды: оставьте одну пару.", key=source)
+            raise ApiError(tr('Key "{0}" is named twice in the list: keep one pair.', (label(source))), key=source)
         mapping[source] = target
     return normalised(mapping)
 
@@ -472,7 +475,7 @@ def parse_pairs(pairs, strict: bool = True) -> dict:
 def parse_text(text: str, strict: bool = True) -> dict:
     """LEONIDA_KBM_REMAP's text ("X:Space,Space:None"; "=" and ";" read too, as in kbm.rs) as a mapping."""
     if not isinstance(text, str):
-        raise ApiError("Список переназначений должен быть текстом.")
+        raise ApiError(Msg('The remap list must be text.'))
     pairs = []
     for part in re.split(r"[,;]", text):
         part = part.strip()
@@ -482,7 +485,7 @@ def parse_text(text: str, strict: bool = True) -> dict:
         # (An empty right side does not read in kbm.rs either: "None" is the word for nothing.)
         if match is None or not match.group(2).strip():
             if strict:
-                raise ApiError(f"«{part[:60]}» — не пара «клавиша:как какая» (для «ничего» пишется None).")
+                raise ApiError(tr('"{0}" is not a "key:as which" pair (None is written for "nothing").', (part[:60])))
             continue
         pairs.append({"from": match.group(1), "to": match.group(2)})
     return parse_pairs(pairs, strict)
@@ -566,21 +569,19 @@ def key_warnings(key: str) -> list[str]:
     shown = label(key)
     out = []
     if key in ALT_HELD_BACK:
-        out.append(f"С зажатым Alt {shown} не срабатывает: Alt+{shown} остаётся сочетанием Windows.")
+        out.append(tr('With Alt held {0} does not work: Alt+{1} stays a Windows shortcut.', (shown), (shown)))
     if key in ("LAlt", "RAlt"):
-        out.append("Пока Alt зажат, Tab, Enter, Пробел и Esc в игру не идут, а Alt+Tab переключит окно.")
+        out.append(Msg('While Alt is held, Tab, Enter, Space and Esc do not reach the game, and Alt+Tab will switch windows.'))
     if key == "Caps":
-        out.append("Caps Lock перестанет переключать пешие и транспортные клавиши вручную (это нужно, только когда "
-                   "рантайм не знает, где игрок).")
+        out.append(Msg('Caps Lock will stop switching between on-foot and vehicle keys by hand (that is needed only when the runtime does not know where the player is).'))
     if key in RESERVED:
-        out.append(f"{shown} читает сам рантайм: она {RESERVED[key]}. Нажатие сделает и то, и другое.")
+        out.append(tr('The runtime itself reads {0}: it {1}. A press will do both.', (shown), (RESERVED[key])))
     if key.startswith("Num"):
-        out.append("Клавиши цифрового блока читаются при включённом Num Lock: без него Windows выдаёт их как "
-                   "стрелки и Home, End, Page Up, Page Down.")
+        out.append(Msg('Numpad keys are read with Num Lock on: without it Windows gives them as arrows and Home, End, Page Up, Page Down.'))
     if key == "Esc":
         out.append(KEY_NOTES["Esc"])
     if key in ("Mouse3", "Mouse4", "Mouse5"):
-        out.append("Среднюю и боковые кнопки мыши рантайм читает, только когда им что-то назначено.")
+        out.append(Msg('The runtime reads the middle and side mouse buttons only when something is assigned to them.'))
     return out
 
 
@@ -593,18 +594,16 @@ def analyse(mapping: dict, layout: str) -> dict:
             swaps.append([key, to])
         if to is not None and to not in actions:
             idle.append({"key": key, "to": to})
-            warnings.append(f"{label(key)} → {label(to)}: в этой раскладке на {label(to)} ничего нет, так что "
-                            f"{label(key)} ничего не будет делать.")
+            warnings.append(tr('{0} → {1}: in this layout there is nothing on {2}, so {3} will do nothing.', (label(key)), (label(to)), (label(to)), (label(key))))
     for action in actions:
         held = keys_for(mapping, action)
         if len(held) > 1:
             shared.append({"action": action, "keys": held})
         elif not held:
             unbound.append(action)
-            warnings.append(f"Без клавиши: {both_meanings(layout, action)} (по умолчанию {label(action)}).")
+            warnings.append(tr('Without a key: {0} (default {1}).', (both_meanings(layout, action)), (label(action))))
     if layout == "classic" and mapping:
-        warnings.append("Включена классическая раскладка: те же пары переназначают клавиши её единой таблицы, "
-                        "и значат там другое.")
+        warnings.append(Msg('The classic layout is on: the same pairs remap the keys of its single table, and mean something else there.'))
     for key, to in normalised(mapping).items():
         if to is not None and to in actions:
             for text in key_warnings(key):
@@ -692,20 +691,20 @@ def _wired(ctx, words: list[str]) -> dict:
     """Whether the start command config.play_command builds carries these words in its -MoreText."""
     config = ctx.module("config")
     if config is None or not hasattr(config, "play_command"):
-        return {"known": False, "ok": None, "reason": "Раздел «Графика» не загружен: команду запуска не проверить."}
+        return {"known": False, "ok": None, "reason": Msg('The "Graphics" section did not load: the launch command cannot be checked.')}
     try:
         argv = [str(word) for word in config.play_command(ctx)]
     except ApiError as err:
         return {"known": False, "ok": None, "reason": err.message}
     except Exception as err:  # another module's fault must not break this page
-        return {"known": False, "ok": None, "reason": f"Команда запуска не собралась: {type(err).__name__}: {err}"}
+        return {"known": False, "ok": None, "reason": tr('The launch command was not built: {0}: {1}', (type(err).__name__), (err))}
     given = []
     for index, word in enumerate(argv[:-1]):
         if word.lower() == "-moretext":
             given.extend(part.strip() for part in argv[index + 1].split(";") if part.strip())
     missing = [word for word in words if word not in given]
     return {"known": True, "ok": not missing, "missing": missing, "reason": None if not missing else
-            "Команда запуска пока не передаёт эти настройки игре."}
+            Msg('The launch command does not pass these settings to the game yet.')}
 
 
 def full_state(ctx, settings: dict | None = None, wired: bool = True) -> dict:
@@ -789,14 +788,13 @@ def _xinput_get_state():
 
 def devices() -> dict:
     """The four XInput slots: connected or not. Nothing else of a pad is read or shown."""
-    sony = ("Геймпады Sony (DualSense, DualShock 4) рантайм читает сам, напрямую по USB и Bluetooth: здесь они "
-            "видны, только если их показывает Steam Input или DS4Windows.")
+    sony = (Msg('The runtime reads Sony gamepads (DualSense, DualShock 4) itself, directly over USB and Bluetooth: they are visible here only if Steam Input or DS4Windows shows them.'))
     if not common.WINDOWS:
-        return {"available": False, "reason": "XInput есть только в Windows.", "slots": [], "sony": sony,
+        return {"available": False, "reason": Msg('XInput exists only on Windows.'), "slots": [], "sony": sony,
                 "checked": time.time()}
     function = _xinput_get_state()
     if function is None:
-        return {"available": False, "reason": "Не загрузилась xinput1_4.dll.", "slots": [], "sony": sony,
+        return {"available": False, "reason": Msg('xinput1_4.dll did not load.'), "slots": [], "sony": sony,
                 "checked": time.time()}
     slots = []
     for slot in range(4):
@@ -807,9 +805,9 @@ def devices() -> dict:
 
 
 GLYPH_MOVIES = (
-    ("pc", "pc_prompt_glyphs.gfx", "Клавиатура и мышь"),
+    ("pc", "pc_prompt_glyphs.gfx", Msg('Keyboard and mouse')),
     ("ps", "ps_prompt_glyphs.gfx", "PlayStation"),
-    ("live", "ps_live_prompt_glyphs.gfx", "PlayStation и клавиатура, на лету"),
+    ("live", "ps_live_prompt_glyphs.gfx", Msg('PlayStation and keyboard, on the fly')),
 )
 
 
@@ -843,10 +841,10 @@ def glyphs(ctx) -> dict:
 def _action(body: dict, layout: str, context: str | None = None) -> str:
     action = key_name(common.arg_str(body, "action", max_len=40))
     if action is None or action not in table_keys(layout):
-        raise ApiError("Такого действия в этой раскладке нет.")
+        raise ApiError(Msg('There is no such action in this layout.'))
     if context is not None and pad_of(layout, context, action) is None:
-        where = "пешком" if context == "foot" else "в транспорте"
-        raise ApiError(f"У клавиши {label(action)} нет действия {where}.")
+        where = Msg('on foot') if context == "foot" else Msg('in vehicles')
+        raise ApiError(tr('Key {0} has no action {1}.', (label(action)), (where)))
     return action
 
 
@@ -856,7 +854,7 @@ def _key(body: dict, name: str = "key", default=common._MISSING) -> str | None:
         return None
     key = key_name(text)
     if key is None:
-        raise ApiError(f"Клавиши «{text[:40]}» нет в списке, который понимает рантайм.")
+        raise ApiError(tr('Key "{0}" is not in the list the runtime understands.', (text[:40])))
     return key
 
 
@@ -904,7 +902,7 @@ def routes(ctx) -> dict:
         if values is None:
             values = {common.arg_str(body, "name", max_len=40): body.get("value")}
         if not isinstance(values, dict) or not values:
-            raise ApiError("Не указано, какую настройку изменить.")
+            raise ApiError(Msg('It is not said which setting to change.'))
         parsed = {name: parse_option(name, value) for name, value in values.items()}
         with lock:
             def store(settings):
@@ -939,7 +937,7 @@ def routes(ctx) -> dict:
         # A reset that wipes the whole key table or everything is done only when the page says it asked first.
         if (what in ("all", "keyboard", "keys") and not common.arg_bool(body, "dry_run", False)
                 and body.get("confirm") is not True):
-            raise ApiError("Сброс не подтверждён.", status=400)
+            raise ApiError(Msg('The reset was not confirmed.'), status=400)
         if what in ("action", "keys"):
             def compute(old, layout):
                 if what == "keys":

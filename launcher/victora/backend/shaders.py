@@ -74,6 +74,7 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 TOPIC = "shaders"                                   # the event topic of this module (CONTRACT.md "Events")
 GATE_KEYS = ("ready", "needed", "percent", "checked_unix", "stale", "profile")
@@ -112,47 +113,39 @@ ARGV_PAIRS_IGNORED = frozenset({"-precompile", "-warmjobs", "-warmpriority", "-w
 
 # action -> (job name, job title, what a refusal says is asked)
 CACHE_ACTIONS = {
-    "plan": ("shaders-plan", "Проверка готовности", "проверить готовность"),
-    "check": ("shaders-check", "Проверка целостности кэша", "проверить кэш"),
-    "deep-check": ("shaders-check", "Глубокая проверка кэша", "проверить кэш"),
-    "repair": ("shaders-repair", "Восстановление кэша", "восстановить кэш"),
-    "prune": ("shaders-prune", "Освобождение места в кэше", "освободить место в кэше"),
+    "plan": ("shaders-plan", Msg('Readiness check'), Msg('check readiness')),
+    "check": ("shaders-check", Msg('Cache integrity check'), Msg('check the cache')),
+    "deep-check": ("shaders-check", Msg('Deep cache check'), Msg('check the cache')),
+    "repair": ("shaders-repair", Msg('Cache repair'), Msg('repair the cache')),
+    "prune": ("shaders-prune", Msg('Freeing space in the cache'), Msg('free space in the cache')),
 }
 JOB_PREFIX = "shaders-"
 
-CACHE_ACTION_NOT_YET = "Проверка кэша появится с обновлением скрипта запуска и раздела «Графика»."
-FULL_NOT_YET = ("Полная подготовка появится с обновлением раздела «Графика» и скрипта запуска: сейчас подготовка "
-                "собирает только конвейеры прошлых запусков (режим «Предкомпиляция шейдеров»).")
-RT_NOT_YET = ("Подготовить профиль с трассировкой лучей отдельным заходом пока нельзя: команда запуска раздела "
-              "«Графика» ещё не умеет добавить -RayTracing только для подготовки. Снимите отметку или включите "
-              "трассировку на странице «Графика» и подготовьте этот профиль.")
-NOT_PREPARING = "Подготовка шейдеров не идёт: ставить на паузу, продолжать или останавливать нечего."
-CANCEL_PENDING = "Подготовка уже останавливается: процессы дособирают текущие конвейеры. Дождитесь её конца."
-DRAINING = "Подготовка останавливается: процессы дособирают текущие конвейеры и записывают свои части."
-TRANSLATING = ("Перевод шейдеров на паузу не ставится: его можно остановить — переведённое сохраняется сразу и "
-               "повторно не переводится.")
-NO_CONTROL = ("Управлять сборкой конвейеров отсюда можно с обновлением рантайма: эта его сборка не пишет отчёт "
-              "status\\warm.json и не читает файл управления.")
-NO_STATUS = ("рантайм ещё не писал отчётов в папку status кэша: они появятся после подготовки шейдеров или проверки "
-             "готовности с обновлённым рантаймом")
+CACHE_ACTION_NOT_YET = Msg('The cache check will appear with an update of the launch script and the "Graphics" section.')
+FULL_NOT_YET = (Msg('Full preparation will appear with an update of the "Graphics" section and the launch script: now the preparation builds only the pipelines of previous launches (the "Shader precompilation" mode).'))
+RT_NOT_YET = (Msg('The profile with ray tracing cannot yet be prepared in a separate pass: the "Graphics" section\'s launch command cannot yet add -RayTracing for preparation only. Clear the checkbox, or turn on ray tracing on the "Graphics" page and prepare that profile.'))
+NOT_PREPARING = Msg('Shader preparation is not running: there is nothing to pause, continue or stop.')
+CANCEL_PENDING = Msg('The preparation is already stopping: the processes are finishing the current pipelines. Wait for it to end.')
+DRAINING = Msg('The preparation is stopping: the processes finish the current pipelines and write their parts.')
+TRANSLATING = (Msg('Shader translation cannot be paused: it can be stopped — what is translated is saved at once and is not translated again.'))
+NO_CONTROL = (Msg('The pipeline build can be managed from here after a runtime update: this build of it does not write the status\\warm.json report and does not read the control file.'))
+NO_STATUS = (Msg("the runtime has not written reports to the cache's status folder yet: they will appear after shader preparation or a readiness check with the updated runtime"))
 MISSING_WHY = {
-    "shaders": "отчёта о переводе ещё нет: рантайм пишет его (status\\shaders.json) при подготовке шейдеров",
-    "plan": "появится после проверки готовности (status\\plan.json)",
-    "warm": "сборки конвейеров с отчётом (status\\warm.json) ещё не было",
-    "check": "проверка целостности ещё не запускалась (status\\check.json)",
+    "shaders": Msg('no translation report yet: the runtime writes it (status\\shaders.json) while preparing shaders'),
+    "plan": Msg('will appear after the readiness check (status\\plan.json)'),
+    "warm": Msg('there has been no pipeline build with a report (status\\warm.json) yet'),
+    "check": Msg('the integrity check has not run yet (status\\check.json)'),
 }
-SIZES_WHY = ("размеры переводов и кэша драйвера берутся из проверки кэша на странице «Инструменты»: нажмите там "
-             "«Проверить кэш»")
-LIBRARY_WHY = "библиотеки конвейеров ещё нет: рантайм сохраняет её в конце игры"
-LIBRARY_FILE_WHY = ("файла библиотеки конвейеров (host-pipelines.bin) нет: остались только сведения о нём "
-                    "(host-pipelines.meta.json)")
-META_WHY = "рантайм пока не пишет сведения о библиотеке (host-pipelines.meta.json)"
-DXCACHE_NONE_WHY = "папки кэша драйвера (NVIDIA\\DXCache) на этом ПК нет"
-DXCACHE_UNMEASURED_WHY = "проверка кэша на странице «Инструменты» не измерила кэш драйвера: проверьте кэш ещё раз"
-SESSION_PARTS_WHY = "сессионных частей нет: игра их ещё не сохраняла (нужен рантайм с сессионными частями)"
-PARTS_WHY = "частей подготовки ещё нет: их пишет сборка конвейеров с обновлённым рантаймом"
-DRAWN_WHY = "списка нарисованных конвейеров ещё нет: его пишет запуск игры"
-RESUMED = "Подготовка продолжается: память, диски и температура снова в пределах порогов лаунчера."
+SIZES_WHY = (Msg('translation and driver cache sizes come from the cache check on the "Tools" page: press "Check cache" there'))
+LIBRARY_WHY = Msg('there is no pipeline library yet: the runtime saves it at the end of the game')
+LIBRARY_FILE_WHY = (Msg('there is no pipeline library file (host-pipelines.bin): only its description is left (host-pipelines.meta.json)'))
+META_WHY = Msg('the runtime does not write the library description yet (host-pipelines.meta.json)')
+DXCACHE_NONE_WHY = Msg('there is no driver cache folder (NVIDIA\\DXCache) on this PC')
+DXCACHE_UNMEASURED_WHY = Msg('the cache check on the "Tools" page did not measure the driver cache: check the cache again')
+SESSION_PARTS_WHY = Msg('no session parts: the game has not saved them yet (a runtime with session parts is needed)')
+PARTS_WHY = Msg('no preparation parts yet: the pipeline build with the updated runtime writes them')
+DRAWN_WHY = Msg('no list of drawn pipelines yet: a game launch writes it')
+RESUMED = Msg("The preparation continues: memory, drives and temperature are within the launcher's thresholds again.")
 
 
 # ---------------------------------------------------------------- small helpers
@@ -187,24 +180,19 @@ def _percent(part: object, whole: object) -> float | None:
 
 
 def number(value: float, digits: int = 0) -> str:
-    """1234.5 -> "1 234,5" (groups apart, a decimal comma), as format.js num() writes it."""
-    text = f"{abs(value):,.{max(0, digits)}f}".replace(",", NBSP).replace(".", ",")
+    """1234.5 -> "1,234.5" in English, "1 234,5" in Russian, as format.js num() writes it."""
+    text = f"{abs(value):,.{max(0, digits)}f}" if common.language() != "ru" else f"{abs(value):,.{max(0, digits)}f}".replace(",", NBSP).replace(".", ",")
     return ("−" if value < 0 and round(abs(value), digits) != 0 else "") + text
 
 
-def plural(count: float, one: str, few: str, many: str) -> str:
-    """The form of a Russian word that goes with `count`: plural(5, "файл", "файла", "файлов") -> "файлов"."""
-    n = abs(int(count))
-    if 11 <= n % 100 <= 14:
-        return many
-    if n % 10 == 1:
-        return one
-    return few if 2 <= n % 10 <= 4 else many
+def plural(count, one: str, few: str, many: str) -> str:
+    """The form of a word that goes with `count` in the current language: plural(5, *pl("file|files"))."""
+    return common.plural(count, one, few, many)
 
 
 def gb_text(mb: float) -> str:
     """MiB as "6,8 ГБ"."""
-    return f"{number(mb / 1024.0, 1)}{NBSP}ГБ"
+    return tr('{0}{1}GB', (number(mb / 1024.0, 1)), (NBSP))
 
 
 def _try(fn, default=None):
@@ -237,8 +225,8 @@ def _module(ctx, name: str, what: str):
     """Another backend module, or ApiError (503) that says it did not load."""
     module = ctx.module(name)
     if module is None:
-        reason = ctx.module_errors.get(name, "не загружен")
-        raise ApiError(f"Раздел «{what}» не загрузился ({reason}).", status=503)
+        reason = ctx.module_errors.get(name, Msg('not loaded'))
+        raise ApiError(tr('The "{0}" section did not load ({1}).', (what), (reason)), status=503)
     return module
 
 
@@ -369,12 +357,12 @@ def read_small_json(st: _State, path: str, limit: int = STATUS_MAX_BYTES) -> tup
 
 def _why_text(name: str, code: str) -> str:
     if code == "missing":
-        return MISSING_WHY.get(name, f"файла {name} нет")
+        return MISSING_WHY.get(name, tr('file {0} is missing', (name)))
     where = f"status\\{name}.json"
-    return {"big": f"файл {where} больше 64 КБ: это не отчёт рантайма",
-            "unreadable": f"файл {where} сейчас не читается",
-            "not-json": f"файл {where} не читается как отчёт рантайма",
-            "not-object": f"файл {where} не читается как отчёт рантайма"}.get(code, f"файл {where} не читается")
+    return {"big": tr('file {0} is larger than 64 KB: it is not a runtime report', (where)),
+            "unreadable": tr('file {0} cannot be read now', (where)),
+            "not-json": tr('file {0} cannot be read as a runtime report', (where)),
+            "not-object": tr('file {0} cannot be read as a runtime report', (where))}.get(code, tr('file {0} cannot be read', (where)))
 
 
 def read_status(ctx, name: str) -> tuple[dict | None, str | None]:
@@ -869,7 +857,7 @@ def overview(ctx) -> dict:
     resources = {"sample": sample if isinstance(sample, dict) else None, "memory": common.memory_status(),
                  "cache_disk": _disk(folder), "dxcache_disk": _disk(dxcache_folder(ctx))}
     if resources["sample"] is None:
-        why["sample"] = "замеров ПК пока нет" if hardware is not None else "раздел «Мониторинг» не загрузился"
+        why["sample"] = Msg('no PC measurements yet') if hardware is not None else Msg('the "Monitoring" section did not load')
     st = _st(ctx)
     with st.lock:
         governor = dict(st.view)
@@ -931,12 +919,12 @@ def runs(ctx, query: dict) -> dict:
     limit = common.arg_int(query, "limit", 50, lo=1, hi=50)
     runner = ctx.module("runner")
     if runner is None:
-        return {"runs": [], "count": 0, "why": "раздел «Играть» не загрузился"}
+        return {"runs": [], "count": 0, "why": Msg('the "Play" section did not load')}
     history = _try(lambda: runner.history(ctx), []) or []
     rows = [run_row(entry) for entry in history if isinstance(entry, dict) and entry.get("kind", "play") == "play"]
     rows.reverse()
     return {"runs": rows[:limit], "count": len(rows),
-            "why": None if rows else "запусков игры из этого лаунчера ещё не было"}
+            "why": None if rows else Msg('there have been no game launches from this launcher yet')}
 
 
 # ---------------------------------------------------------------- what runs now
@@ -944,7 +932,7 @@ def runs(ctx, query: dict) -> dict:
 def _runner_route(ctx, runner, action: str):
     handler = _dict(runner.routes(ctx)).get(("POST", f"/api/runner/{action}"))
     if handler is None:
-        raise ApiError(f"Раздел «Играть» не умеет {action}.", status=503)
+        raise ApiError(tr('The "Play" section cannot {0}.', (action)), status=503)
     return handler
 
 
@@ -971,10 +959,10 @@ def _refuse_busy(ctx, what: str) -> None:
     ctx.require_no_game(what)
     runner = ctx.module("runner")
     if runner is not None and _try(lambda: runner.is_running(), False):
-        raise ApiError("Идёт запуск из лаунчера: дождитесь его конца.", status=409)
+        raise ApiError(Msg('A launch from the launcher is running: wait for it to end.'), status=409)
     for job in ctx.jobs.list():
         if job.get("state") == "running" and str(job.get("name") or "").startswith(JOB_PREFIX):
-            raise ApiError(f"Уже выполняется: {job.get('title') or job.get('name')}. Дождитесь конца или отмените.",
+            raise ApiError(tr('Already running: {0}. Wait for it to end or cancel it.', (job.get('title') or job.get('name'))),
                            status=409, job=job.get("id"))
     maintenance = ctx.module("maintenance")
     found = _try(lambda: maintenance.preparation(ctx)) if maintenance is not None and callable(
@@ -989,9 +977,9 @@ def cache_action(ctx, action: str, body: dict) -> dict:
     """plan, check, deep-check, repair, prune: the start script with -CacheAction, as a job of the launcher."""
     job_name, title, what = CACHE_ACTIONS[action]
     if action in ("repair", "prune") and _dict(body).get("confirm") is not True:
-        raise ApiError(("Восстановление" if action == "repair" else "Освобождение места") + " не подтверждено.",
+        raise ApiError((Msg('Restore', 2) if action == "repair" else Msg('Freeing up space')) + Msg(' was not confirmed.'),
                        status=400)
-    config = _module(ctx, "config", "Графика")
+    config = _module(ctx, "config", Msg('Graphics'))
     if not _accepts(config.play_command, "cache_action"):
         raise ApiError(CACHE_ACTION_NOT_YET, status=503)
     _refuse_busy(ctx, what)
@@ -1012,7 +1000,7 @@ def cache_action(ctx, action: str, body: dict) -> dict:
 def _run_cache_action(ctx, action: str, command: list, progress) -> dict:
     _job_name, title, _what = CACHE_ACTIONS[action]
     started = time.time()
-    progress(None, None, f"{title}: запуск скрипта")
+    progress(None, None, tr('{0}: running the script', (title)))
     if action == "plan":
         remember_command(ctx, command, started, "plan")
     seen = {"line": "", "end": None}
@@ -1038,36 +1026,33 @@ def _run_cache_action(ctx, action: str, command: list, progress) -> dict:
     ctx.changed("shaders")
     if code != 0:
         tail = f": {seen['line']}" if seen["line"] else ""
-        raise ApiError(f"{title} не удалась: скрипт запуска завершился с кодом {code}{tail}", status=500)
+        raise ApiError(tr('{0} failed: the launch script exited with code {1}{2}', (title), (code), (tail)), status=500)
     result: dict = {"action": action, "code": code}
     if action == "plan":
         plan, _why = read_status(ctx, "plan")
         summary = plan_summary(plan)
         result["plan"] = summary
         if summary is None or (summary["at"] is not None and summary["at"] < started - 5):
-            result["text"] = f"{title}: скрипт завершился, но отчёт status\\plan.json не обновился: чисел нет."
+            result["text"] = tr('{0}: the script finished, but the status\\plan.json report was not updated: no numbers.', (title))
         elif summary["needed"] is not None and summary["ready"] is not None:
             percent = summary["percent"]
             needed = summary["needed"]
-            result["text"] = (f"Готово к игре {number(summary['ready'])} из {number(needed)} "
-                              f"{plural(needed, 'конвейера', 'конвейеров', 'конвейеров')}"
+            result["text"] = (tr('Ready to play {0} of {1} {2}', (number(summary['ready'])), (number(needed)), (plural(needed, *pl('pipeline|pipelines', 1))))
                               + (f" ({number(percent, 1)} %)." if percent is not None else "."))
         else:
-            result["text"] = f"{title}: готово."
+            result["text"] = tr('{0}: done.', (title))
     else:
         check, _why = read_status(ctx, "check")
         summary = check_summary(check)
         result["check"] = summary
         if summary is None or (summary["at"] is not None and summary["at"] < started - 5):
-            result["text"] = f"{title}: скрипт завершился, но отчёт status\\check.json не обновился: чисел нет."
+            result["text"] = tr('{0}: the script finished, but the status\\check.json report was not updated: no numbers.', (title))
         else:
             files = summary["files"]
-            counted = (f"{number(files)} {plural(files, 'файл', 'файла', 'файлов')}" if files is not None
-                       else "— файлов")
+            counted = (f"{number(files)} {plural(files, *pl('file|files'))}" if files is not None
+                       else Msg('— files'))
             damaged, outdated = summary["damaged"], summary["outdated"]
-            result["text"] = (f"Проверено {counted}: повреждено "
-                              f"{number(damaged) if damaged is not None else chr(0x2014)}, устарело "
-                              f"{number(outdated) if outdated is not None else chr(0x2014)}.")
+            result["text"] = (tr('Checked {0}: damaged {1}, outdated {2}.', (counted), (number(damaged) if damaged is not None else chr(0x2014)), (number(outdated) if outdated is not None else chr(0x2014))))
     return result
 
 
@@ -1081,9 +1066,9 @@ def prepare(ctx, body: dict) -> dict:
     jobs = common.arg_int(body, "jobs", None, lo=JOBS_MIN, hi=JOBS_MAX)
     priority = common.arg_choice(body, "priority", PRIORITIES, None)
     until = common.arg_int(body, "until_minutes", 0, lo=0, hi=UNTIL_MAX_MINUTES)
-    config = _module(ctx, "config", "Графика")
-    runner = _module(ctx, "runner", "Играть")
-    _refuse_busy(ctx, "начать подготовку шейдеров")
+    config = _module(ctx, "config", Msg('Graphics'))
+    runner = _module(ctx, "runner", Msg('Play'))
+    _refuse_busy(ctx, Msg('start shader preparation'))
     if mode == "full" and not _accepts(config.play_command, "mode"):
         raise ApiError(FULL_NOT_YET, status=503)
     notes: list[str] = []
@@ -1091,7 +1076,7 @@ def prepare(ctx, body: dict) -> dict:
         describe = _describe(ctx) or {}
         if describe.get("ray_tracing") is True:
             rt = False
-            notes.append("Профиль уже с трассировкой лучей: отдельный заход не нужен.")
+            notes.append(Msg('The profile already has ray tracing: a separate pass is not needed.'))
         elif not _accepts(config.play_command, "ray_tracing"):
             raise ApiError(RT_NOT_YET, status=503)
     request = {"prepare_only": True}
@@ -1100,8 +1085,7 @@ def prepare(ctx, body: dict) -> dict:
         if value is not None and _accepts(config.play_command, key):
             request[key] = value
     if priority is not None and "priority" not in request:
-        notes.append("Приоритет процессов сборки команда запуска пока не принимает: он остаётся таким, какой задаёт "
-                      "рантайм.")
+        notes.append(Msg('The launch command does not take a build process priority yet: it stays as the runtime sets it.'))
     until_unix = time.time() + until * 60 if until else None
     if ctx.can_run:
         # A fresh control file: nothing left of the last preparation (a pause, a cancel, a deadline) reaches this one.
@@ -1112,9 +1096,9 @@ def prepare(ctx, body: dict) -> dict:
     # The mode that runs is the command's (the runner may build it from the saved launch mode), not the one asked.
     running_mode = ("full" if _has_pair(command, "-Precompile", "full") else "precompile") if command else mode
     if running_mode != mode:
-        notes.append("Раздел «Играть» ещё не передаёт выбранный режим: идёт "
-                     + ("предкомпиляция шейдеров, а не полная подготовка." if running_mode == "precompile"
-                        else "полная подготовка, а не предкомпиляция шейдеров."))
+        notes.append(Msg('The "Play" section does not pass the chosen mode yet: running ')
+                     + (Msg('shader precompilation, not full preparation.') if running_mode == "precompile"
+                        else Msg('full preparation, not shader precompilation.')))
     answer.update(mode=running_mode, asked_mode=mode, rt=rt, notes=notes)
     if answer.get("preview"):
         return answer
@@ -1131,7 +1115,7 @@ def prepare(ctx, body: dict) -> dict:
     _write_session(ctx, session)
     remember_command(ctx, command, started, "prepare")
     for note in notes:
-        ctx.log(f"Подготовка: {note}")
+        ctx.log(tr('Preparation: {0}', (note)))
     ctx.changed("shaders")
     return answer
 
@@ -1219,15 +1203,15 @@ def control(ctx, request: str, jobs: int | None = None, by: str = "user") -> dic
                 _drain_then_stop(ctx, st)
                 answer["stopping"] = "after-drain"
             else:
-                _stop_runner(ctx, "перевод шейдеров остановлен: переведённое сохранено")
+                _stop_runner(ctx, Msg('shader translation stopped: what was translated is saved'))
                 answer["stopping"] = "now"
         else:
             answer["stopping"] = None           # a play start goes on to the game (warm exit 4)
         _set_view(ctx, "cancelling", DRAINING if live else None, written.get("jobs"))
     elif by == "user":
-        words = {"pause": "Подготовка: пауза по просьбе пользователя.",
-                 "resume": "Подготовка: продолжение по просьбе пользователя.",
-                 "jobs": f"Подготовка: процессов не больше {jobs} — так выбрано на странице «Шейдеры»."}
+        words = {"pause": Msg("Preparation: paused at the user's request."),
+                 "resume": Msg("Preparation: continued at the user's request."),
+                 "jobs": tr('Preparation: at most {0} processes — chosen so on the "Shaders" page.', (jobs))}
         ctx.log(words[request])
         _set_view(ctx, "paused" if written["request"] == "pause" else "running", None, written.get("jobs"))
     return answer
@@ -1239,9 +1223,9 @@ def _stop_runner(ctx, why: str) -> None:
         return
     try:
         _runner_route(ctx, runner, "stop")({})
-        ctx.log(f"Подготовка: {why}.")
+        ctx.log(tr('Preparation: {0}.', (why)))
     except ApiError as err:
-        ctx.log(f"Подготовка: остановить не удалось: {err.message}")
+        ctx.log(tr('Preparation: could not stop: {0}', (err.message)))
 
 
 def _drain_then_stop(ctx, st: _State) -> None:
@@ -1260,7 +1244,7 @@ def _drain_then_stop(ctx, st: _State) -> None:
             st.stopping.wait(0.5)
         else:
             return
-        _stop_runner(ctx, "сборка остановлена, собранное записано")
+        _stop_runner(ctx, Msg('the build was stopped, what was built is written'))
 
     thread = threading.Thread(target=wait, name="victora-shaders-drain", daemon=True)
     with st.lock:
@@ -1334,11 +1318,9 @@ class Governor:
         gpu, cache, dx = _num(m.get("gpu_temp_c")), _num(m.get("cache_free_mb")), _num(m.get("dxcache_free_mb"))
         if self.cancelled is None:
             if commit is not None and commit < self.COMMIT_CANCEL_MB:
-                self.cancelled = (f"Подготовка остановлена: для выделения осталось {gb_text(commit)} (порог лаунчера "
-                                  f"1,2{NBSP}ГБ). Собранное сохранено.")
+                self.cancelled = (tr("Preparation stopped: {0} left to commit (the launcher's threshold is 1.2{1}GB). What was built is saved.", (gb_text(commit)), (NBSP)))
             elif cache is not None and cache < self.CACHE_CANCEL_MB:
-                self.cancelled = (f"Подготовка остановлена: на диске кэша осталось {gb_text(cache)} (порог лаунчера "
-                                  f"1{NBSP}ГБ). Собранное сохранено.")
+                self.cancelled = (tr("Preparation stopped: {0} left on the cache drive (the launcher's threshold is 1{1}GB). What was built is saved.", (gb_text(cache)), (NBSP)))
         if self.cancelled is not None:
             return {"request": "cancel", "jobs": self.allowed, "chosen": self.chosen, "state": "cancelling",
                     "why": self.cancelled, "limited_by": None, "reasons": ["cancel"]}
@@ -1348,22 +1330,19 @@ class Governor:
             if self._held("commit-ok", commit is not None and commit > self.COMMIT_RESUME_MB, now, self.HOLD_S):
                 del self.paused["commit"]
         elif self._held("commit-low", commit is not None and commit < self.COMMIT_PAUSE_MB, now, self.HOLD_S):
-            self.paused["commit"] = (f"Подготовка на паузе: для выделения свободно {gb_text(commit)} дольше 10 с "
-                                     f"(порог лаунчера 2{NBSP}ГБ).")
+            self.paused["commit"] = (tr("Preparation paused: {0} free to commit for more than 10 s (the launcher's threshold is 2{1}GB).", (gb_text(commit)), (NBSP)))
         if "gpu" in self.paused:
             if gpu is not None and gpu <= self.GPU_RESUME_C:
                 del self.paused["gpu"]
         elif gpu is not None and gpu >= self.GPU_PAUSE_C:
-            self.paused["gpu"] = (f"Подготовка на паузе: видеокарта нагрелась до {number(gpu)} °C (порог лаунчера "
-                                  f"{self.GPU_PAUSE_C} °C, продолжение при {self.GPU_RESUME_C} °C).")
-        for key, free, floor, where in (("cache", cache, self.CACHE_PAUSE_MB, "диске кэша"),
-                                        ("dxcache", dx, self.DXCACHE_PAUSE_MB, "диске кэша драйвера")):
+            self.paused["gpu"] = (tr("Preparation paused: the graphics card heated up to {0} °C (the launcher's threshold is {1} °C, it continues at {2} °C).", (number(gpu)), (self.GPU_PAUSE_C), (self.GPU_RESUME_C)))
+        for key, free, floor, where in (("cache", cache, self.CACHE_PAUSE_MB, Msg('the cache drive')),
+                                        ("dxcache", dx, self.DXCACHE_PAUSE_MB, Msg('the driver cache drive'))):
             if key in self.paused:
                 if self._held(key + "-ok", free is not None and free >= floor, now, self.HOLD_S):
                     del self.paused[key]
             elif free is not None and free < floor:
-                self.paused[key] = (f"Подготовка на паузе: на {where} свободно {gb_text(free)} (нужно не меньше "
-                                    f"{gb_text(floor)}).")
+                self.paused[key] = (tr('Preparation paused: {0} has {1} free (at least {2} is needed).', (where), (gb_text(free)), (gb_text(floor))))
 
         # The processes: each limit falls at once (commit) or step by step (RAM) and comes back one by one.
         if commit is not None and commit < self.COMMIT_FEWER_MB:
@@ -1394,10 +1373,9 @@ class Governor:
                     "why": self.paused[reasons[0]], "limited_by": limited_by, "reasons": reasons}
         why = None
         if limited_by == "commit":
-            why = (f"Подготовка: процессов {self.allowed} вместо {self.chosen} — свободно {gb_text(commit)} "
-                   "для выделения.")
+            why = (tr('Preparation: {0} processes instead of {1} — {2} free to commit.', (self.allowed), (self.chosen), (gb_text(commit))))
         elif limited_by == "ram":
-            why = f"Подготовка: процессов {self.allowed} вместо {self.chosen} — свободно {gb_text(ram)} ОЗУ."
+            why = tr('Preparation: {0} processes instead of {1} — {2} of RAM free.', (self.allowed), (self.chosen), (gb_text(ram)))
         return {"request": "run", "jobs": self.allowed, "chosen": self.chosen,
                 "state": "limited" if limited_by else "running", "why": why, "limited_by": limited_by, "reasons": []}
 
@@ -1503,7 +1481,7 @@ def _start_rt_pass(ctx, queued: dict) -> None:
     """The second, ray-traced preparation queued by a prepare with rt (only where config takes ray_tracing)."""
     runner, config = ctx.module("runner"), ctx.module("config")
     if runner is None or config is None or not _accepts(config.play_command, "ray_tracing"):
-        ctx.log("Подготовка профиля с трассировкой лучей не начата: " + RT_NOT_YET)
+        ctx.log(Msg('Preparation of the profile with ray tracing was not started: ') + RT_NOT_YET)
         return
     request = {"prepare_only": True, "ray_tracing": True, **queued}
     if ctx.can_run:
@@ -1514,12 +1492,11 @@ def _start_rt_pass(ctx, queued: dict) -> None:
     try:
         answer = _dict(_runner_route(ctx, runner, "play")(request))
     except ApiError as err:
-        ctx.log(f"Подготовка профиля с трассировкой лучей не начата: {err.message}")
+        ctx.log(tr('Preparation of the profile with ray tracing was not started: {0}', (err.message)))
         return
     command = _dict(answer.get("run")).get("command") or answer.get("would_run") or []
     if not _has_pair(command, "-RayTracing"):
-        ctx.log("Подготовка профиля с трассировкой лучей: раздел «Играть» не передал -RayTracing, идёт подготовка "
-                "текущего профиля.")
+        ctx.log(Msg('Preparation of the profile with ray tracing: the "Play" section did not pass -RayTracing, the current profile is being prepared.'))
     started = _num(_dict(answer.get("run")).get("started_at")) or time.time()
     _write_session(ctx, {"mode": queued.get("mode", "precompile"), "rt": False, "rt_pass": True,
                          "jobs": queued.get("jobs"), "priority": queued.get("priority"),
@@ -1556,7 +1533,7 @@ def tick(ctx, now: float | None = None) -> None:
                 if closed.get("ended_how") in ("done", "done-budget"):
                     _start_rt_pass(ctx, queued)
                 else:
-                    ctx.log("Подготовка профиля с трассировкой лучей не начата: первая подготовка не закончилась.")
+                    ctx.log(Msg('Preparation of the profile with ray tracing was not started: the first preparation did not finish.'))
         elif isinstance(warm, dict) and (_num(warm.get("started_unix")) or 0) >= session["started"] - 5:
             done = _dict(warm.get("done"))
             shaders, _w = read_status(ctx, "shaders")
@@ -1643,16 +1620,16 @@ def _govern(ctx, st: _State, prep: dict, warm: dict | None, live: bool, now: flo
             try:
                 control(ctx, "cancel", by="governor")
             except ApiError as err:
-                ctx.log(f"Подготовка: {err.message}")
+                ctx.log(tr('Preparation: {0}', (err.message)))
             except OSError as err:
                 # The control file is held open by another program: nothing was asked, so the next look tries again.
-                ctx.log(f"Подготовка: файл управления не записан: {err}")
+                ctx.log(tr('Preparation: the control file was not written: {0}', (err)))
                 with st.lock:
                     st.cancelling = False
         elif prep["kind"] == "prepare":
-            _stop_runner(ctx, "остановлена лаунчером")
+            _stop_runner(ctx, Msg('stopped by the launcher'))
         else:
-            ctx.log(f"Подготовка: пропустить её остаток нельзя — {NO_CONTROL[0].lower()}{NO_CONTROL[1:]}")
+            ctx.log(tr('Preparation: its rest cannot be skipped — {0}{1}', (NO_CONTROL[0].lower()), (NO_CONTROL[1:])))
         _set_view(ctx, "cancelling", decision["why"], decision["jobs"])
         return
     request = decision["request"]
@@ -1671,7 +1648,7 @@ def _govern(ctx, st: _State, prep: dict, warm: dict | None, live: bool, now: flo
     if key != applied:
         if not can_ask:
             if not st.no_control_said and decision["why"]:
-                ctx.log(f"{decision['why']} Но {NO_CONTROL[0].lower()}{NO_CONTROL[1:]}")
+                ctx.log(tr('{0} But {1}{2}', (decision['why']), (NO_CONTROL[0].lower()), (NO_CONTROL[1:])))
                 st.no_control_said = True
             _set_view(ctx, decision["state"], decision["why"], decision["jobs"], view_key)
             return
@@ -1691,16 +1668,16 @@ def _govern(ctx, st: _State, prep: dict, warm: dict | None, live: bool, now: flo
             else:
                 st.applied = key
         if error is not None:
-            ctx.log(f"Подготовка: файл управления не записан: {error}")
+            ctx.log(tr('Preparation: the control file was not written: {0}', (error)))
             return
         if decision["why"]:
             ctx.log(decision["why"])
         elif was_paused and request == "run":
             ctx.log(RESUMED)
         elif jobs is None or jobs == user_jobs:
-            ctx.log(f"Подготовка: процессов снова {decision['jobs']}.")
+            ctx.log(tr('Preparation: {0} processes again.', (decision['jobs'])))
     _set_view(ctx, "paused" if request == "pause" else decision["state"], decision["why"] or (
-        "Пауза по просьбе пользователя." if request == "pause" and st.user_paused else None), decision["jobs"],
+        Msg("Paused at the user's request.") if request == "pause" and st.user_paused else None), decision["jobs"],
         view_key + (request,))
 
 

@@ -44,6 +44,7 @@ also in a Windows job object that ends with the launcher's process (`common.kill
 | `backend/appearance.py`, `pages/settings.*`, `pages/about.*`, `docs/victora_launcher.md` | SETTINGS |
 | `web/img/*`, `tools/make_icon.py` | ART |
 | `tests/test_victora_integration.py` (the whole launcher in preview mode: every route, every page file) | INTEGRATION |
+| `backend/runtimes.py`, `pages/runtimes-section.js`, `tests/test_victora_runtimes.py` | RUNTIMES |
 
 Every backend module and page started as a stub (one `GET /api/<module>/ping` route, `state()` returning `{}`; a
 page with the empty state "Раздел в разработке"). Replace the body, keep the shape. A file only you need goes under
@@ -100,9 +101,10 @@ a route or a job.
 
 ## A backend module
 
-`backend/<name>.py`, loaded by path in this order: `install, config, hardware, runner, controls, library,
+`backend/<name>.py`, loaded by path in this order: `install, runtimes, config, hardware, runner, controls, library,
 maintenance, shaders, appearance` (`common.MODULES`; install first, so its `start` brings the settings' format up to
-date before any other module reads a file), under the name `victora_<name>`; then each `start(ctx)` in that order, and at the end
+date before any other module reads a file; runtimes next, so that `ctx.repo` names the active runtime before any
+other module looks for its scripts or builds), under the name `victora_<name>`; then each `start(ctx)` in that order, and at the end
 each `stop(ctx)` in reverse. A module that raises while loading, in `routes(ctx)` or in `start(ctx)` is named in
 `app.modules` with the reason; the others work. It starts with the stub's header, which loads `common.py` under the
 one shared name (so there is one `ApiError` class) and also works when a test loads the module alone:
@@ -159,6 +161,9 @@ resets (`/api/config/reset`, `/api/controls/reset` of `keys`, `keyboard` and `al
 | `hardware.capabilities(ctx) -> dict \| None` | what `backend/gpu_probe.py` read (DXGI, D3D12 `CheckFeatureSupport`, NVML, the drives' bus and seek penalty, the screens, the battery, AVX2), summarized: `{gpu, gpus, cpu, ram, drives, displays, power, requirements, errors, read_at}`; `null` before the probe answered. Cheap: the probe runs in a process of its own at the start and with each reading of the facts, never in a test's preview |
 | `hardware.explain_for(facts, caps, play_build=None) -> dict` | Auto Detect & Optimize: `{profile, tier, name, reason, measured, factors: [{label, value, effect, tone}], blockers, warnings, suggest}` from the capabilities (never from the card's name alone); `POST /api/hardware/optimize {apply}` applies it through `config.choose_profile` |
 | `hardware.process_rows() -> (rows, source)` | every process `{name, pid, private_mb, ws_mb}` by one system call (`source` `"ntquery"`, `"tasklist"` or `"none"`) |
+| `runtimes.launch_plan(ctx, prepare=False) -> dict` | the command of a start through the active runtime: `{argv, cwd, env, adapter, runtime, dropped}` (`dropped`: switches the runtime's script does not take, left out); `ApiError` 409 with `stage` (`runtime`, `game`) and `problems` [{stage, text, fix, path}] when something stops it. `runner.play` uses it whenever the module loaded |
+| `runtimes.preflight(ctx, prepare=False) -> list[dict]` | what stops a start, each `{stage, text, fix, path}`; `[]` when it can go. Reads files only |
+| `runtimes.listing(ctx) -> dict`, `runtimes.active(ctx) -> dict \| None` | the remembered runtimes (`{runtimes: [view], active, statuses, kinds}`) and the active record; `state.runtimes.active` is the active one's view (`{id, adapter, kind, family, path, label, status, status_text, version, build, sha256, commit, builds, settings_file, problems, limits, source, active, features}`) |
 | `install.launch_problems(ctx, skip_disk=False) -> list[str]` | what stands in the way of a start, in the words the page shows: no game folder, no `game_scarlett_master.exe` in it, a data folder that cannot be made or written, under 1 GB free for the caches (`skip_disk`: the start passes `-SkipMemoryCheck`, which lets the script go on too); `[]` when nothing does. Cheap: `runner.play` refuses a start with them (400, `details.problems`), `runner.preflight` shows them as its refusal |
 | `runner.is_running() -> bool` | a start of this launcher runs: the game, or its shader preparation (`-PrepareOnly`) |
 | `runner.busy_kind() -> "play" \| "prepare" \| None` | what that start is |
@@ -184,7 +189,9 @@ after 20 s `core.stop_tree`).
 | Member | What |
 | --- | --- |
 | `ctx.core` | `tools/leonida_launcher.py`, loaded by path: `load_settings`, `save_settings`, `normalise`, `game_exe_present`, `data_root`, `cache_dir`, `parse_mark`, `progress_of`, `read_status`, `verdict_text`, `describe_exit`, `read_facts`, `parse_facts`, `facts_warnings`, `main_card`, `nvidia_driver`, `damaged_cache_files`, `quarantine`, `newest_log`, `logs_dir`, `captures_dir`, `screenshot_dirs`, `list_mods`, `set_mod_enabled`, `_saves_module`, `spawn`, `stop_tree`, `open_folder`, `remember_good`, `with_last_good`, `EXIT_*`, `VERDICTS`... Reuse them; never edit that file (report what it lacks). |
-| `ctx.repo` | the checkout (absolute) |
+| `ctx.repo` | where the runtime's scripts, builds and DLSS files are looked for: the active runtime's checkout when it is a Leonida one (`runtimes.apply`), else `ctx.app_root` |
+| `ctx.app_root` | the folder the launcher itself sits in (its `runtime` folder may hold a bundled runtime) |
+| `ctx.runtime_argument` | the `--runtime` / `--repo` path given at start, or `None` |
 | `ctx.can_run` | False with `--no-run` and in tests: start nothing (no game, no script, no dialog, no Explorer); answer `common.preview(command)` = `{"preview": true, "would_run": [...]}` instead |
 | `ctx.isolated` | True with `--settings-dir` (tests): then `launcher.json` lives in that folder and starts with `data_dir` = `<dir>\data` and `mods_dir` = `<dir>\mods`, so nothing of the user's saves, caches or mods is listed, moved or deleted; `ctx.game_running()` does not look at the PC's processes |
 | `ctx.settings_dir` | where `read_json`/`write_json` keep files: `%APPDATA%\Leonida\victora` (or the `--settings-dir`) |

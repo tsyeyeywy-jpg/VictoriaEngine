@@ -15,6 +15,7 @@
 
 import { icon } from "./icons.js";
 import { DASH, num as formatNum, time as formatTime } from "./format.js";
+import { t } from "./i18n.js";
 
 export { icon };
 
@@ -373,14 +374,14 @@ export function iconButton({ icon: iconName, label, kind = "ghost", size = "m", 
 export function spinner({ size = "m", label } = {}) {
   const wheel = h("span", { class: ["spinner", size !== "m" && `spinner--${size}`], "aria-hidden": "true" });
   if (!label) {
-    return h("span", { class: "spinner-row", role: "status", "aria-label": "Загрузка" }, wheel);
+    return h("span", { class: "spinner-row", role: "status", "aria-label": t("Load") }, wheel);
   }
   return h("span", { class: "spinner-row", role: "status" }, wheel, h("span", {}, label));
 }
 
 /** A placeholder while something loads: `lines` grey lines, or a block of `height`. */
 export function skeleton({ lines = 3, height } = {}) {
-  const root = h("div", { class: "skeleton", "aria-busy": "true", "aria-label": "Загрузка" });
+  const root = h("div", { class: "skeleton", "aria-busy": "true", "aria-label": t("Load") });
   if (height) {
     root.append(h("div", { class: "skeleton__block", style: { height } }));
   } else {
@@ -450,7 +451,7 @@ function hideLayer(el) {
  * select({ options, value, onChange(value), placeholder, ariaLabel, block, disabled })
  * el.setOptions(options), el.getValue(), el.setValue(value), el.setDisabled(bool).
  */
-export function select({ options = [], value, onChange, placeholder = "Выберите", ariaLabel, block, disabled,
+export function select({ options = [], value, onChange, placeholder = t("Choose"), ariaLabel, block, disabled,
   id } = {}) {
   let items = options.slice();
   let current = value;
@@ -921,7 +922,7 @@ export function field({ label, hint, note, badges, control, stack: stacked, disa
  * What the runtime does not have, with the true reason: a dashed note in place of a control.
  * unavailable("нужна RTX 40/50") -> "Недоступно" over that reason. unavailable(reason, { title, icon })
  */
-export function unavailable(reason, { title = "Недоступно", icon: iconName = "lock" } = {}) {
+export function unavailable(reason, { title = t("Not available"), icon: iconName = "lock" } = {}) {
   return h("div", { class: "unavailable", role: "note" },
     icon(iconName),
     h("div", {},
@@ -1026,7 +1027,7 @@ export function progress({ label, value, done, total, text: textValue, tone, siz
  * A chip: a short label in a pill. With onClick it is a button (pressed: true|false makes it a toggle); with onRemove
  * it has an x. chip({ label, icon, tone: "ok"|"warn"|"bad"|"accent"|"info", pressed, onClick, onRemove, title })
  */
-export function chip({ label, icon: iconName, tone, pressed, onClick, onRemove, removeLabel = "Убрать", title } = {}) {
+export function chip({ label, icon: iconName, tone, pressed, onClick, onRemove, removeLabel = t("Remove"), title } = {}) {
   const clickable = typeof onClick === "function";
   const root = h(clickable ? "button" : "span", {
     type: clickable ? "button" : null, class: "chip", "data-tone": tone, title,
@@ -1079,7 +1080,7 @@ export function banner({ kind = "info", title, text: textValue, icon: iconName, 
       textValue ? h("div", { class: "banner__text" }, textValue) : null));
   const tail = h("div", { class: "banner__actions" }, actions);
   if (typeof onClose === "function") {
-    tail.append(iconButton({ icon: "x", label: "Скрыть", size: "s", onClick: () => {
+    tail.append(iconButton({ icon: "x", label: t("Hide"), size: "s", onClick: () => {
       root.remove();
       onClose();
     } }));
@@ -1132,8 +1133,8 @@ function defaultTone(line) {
  * logView({ lines, nowrap, empty, tone(line) -> "bad"|"warn"|"ok"|"dim"|null, max, label })
  * el.append(lines) adds, el.setLines(lines) replaces, el.clear().
  */
-export function logView({ lines = [], nowrap, empty = "Пока пусто.", tone = defaultTone, max = 4000,
-  label = "Журнал" } = {}) {
+export function logView({ lines = [], nowrap, empty = t("Empty for now."), tone = defaultTone, max = 4000,
+  label = t("Log") } = {}) {
   const root = h("div", { class: ["log", nowrap && "log--nowrap"], role: "log", "aria-label": label, tabindex: "0" });
   const nativeAppend = root.append.bind(root);
   const emptyEl = h("div", { class: "log__empty" }, empty);
@@ -1194,7 +1195,7 @@ export function logView({ lines = [], nowrap, empty = "Пока пусто.", to
  * clickable (and Enter on a focused row). sort: { key, dir: "asc"|"desc" }.
  * table({ columns, rows, empty, dense, onRowClick, sort, caption }) -> el; el.setRows(rows).
  */
-export function table({ columns = [], rows = [], empty = "Пусто.", dense, onRowClick, sort, caption } = {}) {
+export function table({ columns = [], rows = [], empty = t("Empty."), dense, onRowClick, sort, caption } = {}) {
   let data = rows.slice();
   let order = sort ? { key: sort.key, dir: sort.dir === "desc" ? "desc" : "asc" } : null;
   const tbody = h("tbody");
@@ -1416,8 +1417,8 @@ export function modal({ title, icon: iconName, tone, body, actions = [], size, d
  * the focus starts on Cancel. items: lines shown as a list under the text (what will be deleted, moved, ...).
  * confirm({ title, text, items, danger, confirmLabel, cancelLabel, icon })
  */
-export async function confirm({ title = "Подтвердите действие", text: textValue, items, danger = false,
-  confirmLabel = "Продолжить", cancelLabel = "Отмена", icon: iconName } = {}) {
+export async function confirm({ title = t("Confirm the action"), text: textValue, items, danger = false,
+  confirmLabel = t("Resume"), cancelLabel = t("Cancel", 1), icon: iconName } = {}) {
   const body = [];
   if (typeof textValue === "string") {
     for (const part of textValue.split(/\n{2,}/)) {
@@ -1477,7 +1478,7 @@ export function tabs({ items = [], value, onChange, ariaLabel } = {}) {
           entry.panel.append(out);
         }
       } catch (err) {
-        entry.panel.append(banner({ kind: "bad", title: "Вкладка не открылась", text: String(err && err.message || err) }));
+        entry.panel.append(banner({ kind: "bad", title: t("The tab did not open"), text: String(err && err.message || err) }));
         report(err);
       }
     }
@@ -1620,14 +1621,14 @@ export function lineChart(canvas, options = {}) {
         }
       }
     }
-    const label = opts.label || series.map((s) => s.name).filter(Boolean).join(", ") || "График";
+    const label = opts.label || series.map((s) => s.name).filter(Boolean).join(", ") || t("Chart");
     if (!values.length) {
       g.fillStyle = labelColor;
       g.font = `400 13px ${fontBody}`;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(opts.emptyText || "Данных пока нет", width / 2, height / 2);
-      canvas.setAttribute("aria-label", `${label}: данных пока нет`);
+      g.fillText(opts.emptyText || t("No data yet"), width / 2, height / 2);
+      canvas.setAttribute("aria-label", t`${label}: no data yet`);
       return;
     }
     let yMin = Number.isFinite(opts.yMin) ? opts.yMin : Math.min(0, ...values);
@@ -1739,7 +1740,7 @@ export function lineChart(canvas, options = {}) {
       const last = [...s.points].reverse().find((p) => Array.isArray(p) && Number.isFinite(p[1]));
       return last ? `${s.name || ""} ${formatY(last[1])}${unit}`.trim() : null;
     }).filter(Boolean);
-    canvas.setAttribute("aria-label", `${label}${lastWords.length ? `: последнее значение ${lastWords.join(", ")}` : ""}`);
+    canvas.setAttribute("aria-label", `${label}${lastWords.length ? t`: last value ${lastWords.join(", ")}` : ""}`);
 
     if (hover && hover.x >= left && hover.x <= left + plotW) {
       const t = xMin + ((hover.x - left) / plotW) * (xMax - xMin);

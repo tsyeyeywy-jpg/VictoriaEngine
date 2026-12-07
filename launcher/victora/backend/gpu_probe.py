@@ -318,7 +318,7 @@ def nvml_devices() -> dict:
             except OSError:
                 continue
     if lib is None:
-        return {"error": "nvml.dll не найден (нет драйвера NVIDIA)", "devices": []}
+        return {"error": 'nvml.dll not found (no NVIDIA driver)', "devices": []}
 
     def fn(name, *argtypes):
         try:
@@ -331,7 +331,7 @@ def nvml_devices() -> dict:
 
     init = fn("nvmlInit_v2")
     if init is None or init() != 0:
-        return {"error": "nvmlInit не удался", "devices": []}
+        return {"error": 'nvmlInit failed', "devices": []}
     devices = []
     try:
         text = ctypes.create_string_buffer(96)
@@ -342,7 +342,7 @@ def nvml_devices() -> dict:
         count = ctypes.c_uint(0)
         get_count = fn("nvmlDeviceGetCount_v2", ctypes.POINTER(ctypes.c_uint))
         if get_count is None or get_count(ctypes.byref(count)) != 0:
-            return {"error": "nvmlDeviceGetCount не удался", "devices": [], "driver": driver}
+            return {"error": 'nvmlDeviceGetCount failed', "devices": [], "driver": driver}
         handle_of = fn("nvmlDeviceGetHandleByIndex_v2", ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p))
 
         class PciInfo(ctypes.Structure):
@@ -552,7 +552,7 @@ def probe(with_d3d12: bool = True) -> dict:
 
 def main(argv: list[str]) -> int:
     if os.name != "nt":
-        print(json.dumps({"probe_version": PROBE_VERSION, "error": "только Windows"}))
+        print(json.dumps({"probe_version": PROBE_VERSION, "error": 'Windows only'}))
         return 0
     data = probe(with_d3d12="--no-d3d12" not in argv)
     sys.stdout.write(json.dumps(data, ensure_ascii=False))

@@ -195,7 +195,7 @@ class VerifyTests(Base):
         self.assertEqual(result["wrong_size"][0]["name"], "data/ttdb/a.ttpf")
         self.assertEqual(result["wrong_size"][0]["actual"], 5)
         self.assertEqual(result["ok"], 2)
-        self.assertIn("из своей копии игры", result["text"])
+        self.assertIn("from your copy of the game", result["text"])
         self.assertNotIn("скача", result["text"].lower())
 
     def test_full_check_finds_the_changed_bytes(self):
@@ -208,7 +208,7 @@ class VerifyTests(Base):
         folder = self.game(FILES)
         result = m.verify(self.ctx, "full", FakeProgress(), game=folder)
         self.assertEqual(result["problems"], 0)
-        self.assertIn("Всё совпадает", result["text"])
+        self.assertIn("Everything matches", result["text"])
 
     def test_full_check_stops_when_cancelled(self):
         with self.assertRaises(common.JobCancelled):
@@ -244,7 +244,7 @@ class VerifyTests(Base):
         self.ctx.update_settings(game_dir="")
         with self.assertRaises(ApiError) as caught:
             m.start_verify(self.ctx, {"mode": "quick"})
-        self.assertIn("Папка игры не выбрана", caught.exception.message)
+        self.assertIn("The game folder is not selected", caught.exception.message)
 
 
 class CacheTests(Base):
@@ -348,11 +348,11 @@ class ReportTests(Base):
                 "powershell", "-File", "C:\\Users\\TestUserXyz\\src\\scripts\\play-d3d12.ps1", "-Game", game,
                 "-Data", data, "-SeriesS", "-Dlss", "quality"],
             describe=lambda ctx: {"console": "series-s", "profile_id": "performance",
-                                  "profile_name": "Производительность", "upscaler": "dlss-quality",
+                                  "profile_name": 'Performance', "upscaler": "dlss-quality",
                                   "output": [1920, 1080], "render": [1280, 720], "fps_cap": 30, "sharpen": 0.4,
                                   "title_graphics": "performance", "anisotropy": 16, "ray_tracing": False,
                                   "fullscreen": True, "warnings": []})
-        self.ctx.write_json("runs", [{"when": 1764600000, "verdict": "ok", "profile_name": "Производительность",
+        self.ctx.write_json("runs", [{"when": 1764600000, "verdict": "ok", "profile_name": 'Performance',
                                       "scene": {"frames": 3335, "fps_average": 21.4, "fps_1_percent_low": 7.5},
                                       "log_path": "C:\\Users\\TestUserXyz\\AppData\\Local\\Leonida\\logs\\x.log",
                                       "error_line": "the log's last error: C:\\Users\\Other.Person\\x failed"}])
@@ -361,8 +361,8 @@ class ReportTests(Base):
         self.ctx.modules["hardware"] = types.SimpleNamespace(
             facts=lambda ctx: None,
             warnings=lambda ctx, console="series-s": [
-                "Мало свободной выделяемой памяти (ОЗУ + файл подкачки): 20,2 ГБ, игре нужно около 27 ГБ.",
-                "Что можно закрыть: больше всего памяти сейчас у SecretProgram.exe 3,2 ГБ."])
+                "Little free committable memory (RAM + page file): 20.2 GB, the game needs about 27 GB.",
+                "What can be closed: the most memory now is used by SecretProgram.exe 3.2 GB."])
         facts = {"cpu": "AMD Ryzen 7 5700X 8-Core Processor", "cores": 8, "threads": 16, "ram_gb": 31.9,
                  "commit_limit_gb": 63.9, "page_auto": False, "vram_gb": 12.0,
                  "page_files": [{"path": "C:\\pagefile.sys", "gb": 32.0}],
@@ -372,16 +372,16 @@ class ReportTests(Base):
         self.assertNotIn("TestUserXyz", text)
         self.assertNotIn("Other.Person", text)
         self.assertNotIn("Package Copy", text)
-        self.assertIn("<папка игры>", text)
-        self.assertIn("<папка данных>", text)
+        self.assertIn('<game folder>', text)
+        self.assertIn('<data folder>', text)
         self.assertNotIn("Leonida\\d3d12", text)
-        self.assertIn("Мало свободной выделяемой памяти", text)
+        self.assertIn("Little free committable memory", text)
         self.assertNotIn("SecretProgram", text)
-        self.assertNotIn("Что можно закрыть", text)
+        self.assertNotIn('What can be closed', text)
         self.assertIn("RTX 3060", text)
         self.assertIn("591.74", text)
-        self.assertIn("21,4 FPS", text)
-        self.assertIn("Производительность", text)
+        self.assertIn("21.4 FPS", text)
+        self.assertIn('Performance', text)
 
     def test_a_data_folder_outside_the_home_is_named_too(self):
         # On a PC short of room on C: the data and mods folders are likely elsewhere, where "~" does not reach.
@@ -394,14 +394,14 @@ class ReportTests(Base):
         text = m.diagnostics_report(self.ctx, home="C:\\Users\\Nobody", facts={})
         for private in ("E:\\Games\\Copy", "E:\\LeonidaData", "E:\\MyMods", self.ctx.settings_dir):
             self.assertNotIn(private, text)
-        for label in ("<папка игры>", "<папка данных>", "<папка модов>"):
+        for label in ('<game folder>', '<data folder>', '<mods folder>'):
             self.assertIn(label, text)
 
     def test_redact_other_users_and_slashes(self):
         text = m.redact("a C:/Users/Bob/x and c:\\users\\bob\\y and D:\\Game\\z", "C:\\Users\\Bob",
-                        [("D:\\Game", "<папка игры>")])
-        self.assertEqual(text, "a ~/x and ~\\y and <папка игры>\\z")
-        self.assertIn("<пользователь>", m.redact("C:\\Users\\Someone\\file", "C:\\Users\\Bob", []))
+                        [("D:\\Game", '<game folder>')])
+        self.assertEqual(text, "a ~/x and ~\\y and <game folder>\\z")
+        self.assertIn('<user>', m.redact("C:\\Users\\Someone\\file", "C:\\Users\\Bob", []))
 
 
 class CleanupTests(Base):
@@ -461,7 +461,7 @@ class CleanupTests(Base):
         self.assertEqual((plan["folders"], plan["files"]), (1, 1))
         self.assertEqual(sorted(item["name"] for item in plan["items"]),
                          [os.path.join("pipelines", "p.bin"), "shaders" + os.sep])
-        self.assertIn("9 минут", plan["cost"])
+        self.assertIn("9 minutes", plan["cost"])
 
     def test_clearing_the_shader_cache_keeps_the_lists_and_sets_the_rest_aside(self):
         data = os.path.join(self.tmp, "settings", "data")
@@ -786,7 +786,7 @@ class PreparationGuardTests(ShaderCenterBase):
                 busy = m.cache_busy(self.ctx, {})
                 self.assertTrue(busy["busy"])
                 self.assertEqual((busy["source"], busy["pid"]), ("lock", None))
-                self.assertIn("открыт другим процессом", busy["why"])
+                self.assertIn('open in another process', busy["why"])
                 self.assertNotIn("999999", busy["why"])
                 plan = m.cleanup_plan(self.ctx, {"kind": "shader-cache"})
                 refused = self.assert_preparing(lambda: m.run_cleanup(self.ctx, {"plan": plan["plan"],
@@ -855,18 +855,18 @@ class PreparationGuardTests(ShaderCenterBase):
                 with self.assertRaises(ApiError) as caught:
                     m.run_cleanup(self.ctx, {"plan": plan["plan"], "confirm": True})
                 self.assertEqual(caught.exception.status, 409)
-                self.assertIn("Игра запущена", caught.exception.message)
+                self.assertIn("The game is running", caught.exception.message)
         self.assertTrue(os.path.isfile(os.path.join(self.cache, "shaders", "a.spv")))
 
     def test_a_shader_center_job_refuses_until_it_ends(self):
         write(os.path.join(self.cache, "shaders", "a.spv"), b"s")
         gate = threading.Event()
         job = self.ctx.jobs.start("shaders-check", lambda progress: gate.wait(10) and None,
-                                  title="Проверка кэша шейдеров")
+                                  title='Shader cache check')
         try:
             busy = m.cache_busy(self.ctx, {})
             self.assertEqual(busy["source"], "job")
-            self.assertIn("Проверка кэша шейдеров", busy["why"])
+            self.assertIn('Shader cache check', busy["why"])
             plan = m.cleanup_plan(self.ctx, {"kind": "shader-cache"})
             self.assert_preparing(lambda: m.run_cleanup(self.ctx, {"plan": plan["plan"], "confirm": True}))
         finally:
@@ -896,7 +896,7 @@ class PreparationGuardTests(ShaderCenterBase):
             m._set_aside = original
         self.assertEqual(job["state"], "failed", job)
         self.assertTrue(job["error"].startswith(m.PREPARING), job["error"])
-        self.assertIn("1 из 2", job["error"])
+        self.assertIn("1 of 2", job["error"])
         self.assertFalse(os.path.exists(os.path.join(self.cache, "images")))
         self.assertTrue(os.path.isfile(os.path.join(self.cache, "shaders", "a.spv")))
 
@@ -1038,10 +1038,10 @@ class LibraryTogetherTests(ShaderCenterBase):
             self.assertTrue(os.path.isfile(path), path)
         self.assertEqual((result["failed"], result["stranded"]), (2, 1))
         self.assertEqual(result["freed"], os.path.getsize(stranded))
-        self.assertIn("Библиотека конвейеров разделилась: 1 файл не удалось вернуть из карантина", result["text"])
+        self.assertIn("could not move: 2 files", result["text"])
         self.assertIn(os.path.dirname(stranded), result["text"])
         self.assertIn(self.pipelines, result["text"])
-        self.assertIn("не удалось перенести: 2 файла", result["text"])
+        self.assertIn("could not move: 2 files", result["text"])
 
     def test_move_together_reports_what_it_could_not_put_back(self):
         pairs = [(path, os.path.join(self.tmp, "q", os.path.basename(path))) for path in self.library()]
@@ -1102,12 +1102,20 @@ class RouteTests(Base):
         common.to_json(m.overview(self.ctx, {}))
         common.to_json(m.state(self.ctx))
 
-    def test_russian_numbers(self):
-        self.assertEqual(m.size_text(20.5 * 1024 ** 3), "20,5\u00a0ГБ")
-        self.assertEqual(m.size_text(512), "512\u00a0Б")
-        self.assertEqual(m.number(1234.5, 1), "1\u00a0234,5")
-        self.assertEqual(m.duration_text(185), "3\u00a0мин 05\u00a0с")
-        self.assertEqual(m.plural(22, "файл", "файла", "файлов"), "файла")
+    def test_numbers_in_the_interface_language(self):
+        self.assertEqual(m.size_text(20.5 * 1024 ** 3), "20.5\u00a0GB")
+        self.assertEqual(m.size_text(512), "512\u00a0B")
+        self.assertEqual(m.number(1234.5, 1), "1,234.5")
+        self.assertEqual(m.duration_text(185), "3\u00a0min 05\u00a0s")
+        self.assertEqual(m.plural(22, *common.pl("file|files")), "files")
+        self.assertEqual(m.plural(1, *common.pl("file|files")), "file")
+        common.set_language("ru")
+        try:
+            self.assertEqual(m.number(1234.5, 1), "1\u00a0234,5")
+            self.assertEqual(m.plural(22, *common.pl("file|files")), "файла")
+            self.assertEqual(m.duration_text(185), "3\u00a0мин 05\u00a0с")
+        finally:
+            common.set_language("en")
 
 
 if __name__ == "__main__":

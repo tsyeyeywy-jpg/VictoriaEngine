@@ -66,6 +66,7 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 CHUNK = 4 * 1024 * 1024          # bytes read at a time while hashing
 LISTED = 300                     # names kept per kind of problem in a result (the counts are always whole)
@@ -81,26 +82,26 @@ STATE_FILE = "maintenance"       # <settings>/maintenance.json: the last results
 # measured run of each graphics profile (config.py).
 HISTORY_FILES = ("runs", "runner-last-good", "config-runs")
 # Measured cost of an empty cache (d3d12/docs/findings.md, 2026-11-30): the precompile made 4,873 pipelines in 9 min.
-REBUILD_COST = "по замеру 30.11.2026 сборка 4 873 конвейеров заняла 9 минут"
+REBUILD_COST = Msg('as measured on 30.11.2026, building 4,873 pipelines took 9 minutes')
 
 # Warnings of the hardware module a report leaves out: they name the programs that run on this PC.
-PRIVATE_WARNINGS = ("Что можно закрыть",)
+PRIVATE_WARNINGS = (Msg('What can be closed'),)
 
 # The jobs of this module (name -> what the page calls it). A job that runs a command is "spawning".
 JOB_TITLES = {
-    "verify-quick": "Быстрая проверка файлов игры",
-    "verify-full": "Полная проверка файлов игры (SHA-256)",
-    "cache-scan": "Проверка кэша шейдеров",
-    "cache-quarantine": "Перенос повреждённых файлов кэша",
-    "storage-scan": "Подсчёт места на дисках",
-    "report": "Отчёт для диагностики",
-    "cleanup": "Очистка",
-    "dry-run": "Пробный запуск (-DryRun)",
-    "prepare": "Подготовка шейдеров",
-    "build": "Сборка рантайма",
-    "build-play": "Сборка рантайма play (LTO)",
-    "get-dlss": "Загрузка файлов DLSS",
-    "shortcut": "Ярлык на рабочем столе",
+    "verify-quick": Msg('Quick game file check'),
+    "verify-full": Msg('Full game file check (SHA-256)'),
+    "cache-scan": Msg('Shader cache check'),
+    "cache-quarantine": Msg('Moving damaged cache files'),
+    "storage-scan": Msg('Counting drive space'),
+    "report": Msg('Diagnostics report'),
+    "cleanup": Msg('Cleanup'),
+    "dry-run": Msg('Trial launch (-DryRun)'),
+    "prepare": Msg('Shader preparation'),
+    "build": Msg('Runtime build'),
+    "build-play": Msg('play runtime build (LTO)'),
+    "get-dlss": Msg('Downloading the DLSS files'),
+    "shortcut": Msg('Desktop shortcut'),
 }
 SPAWNING = ("dry-run", "prepare", "build", "build-play", "get-dlss")
 QUIET = ("cache-scan", "storage-scan", "report", "shortcut")      # short; their page shows them itself
@@ -115,20 +116,15 @@ NBSP = "\u00a0"
 
 # ---------------------------------------------------------------- Russian words for numbers
 
-def plural(count: int, one: str, few: str, many: str) -> str:
-    """The form of a Russian word that goes with `count`: plural(5, "файл", "файла", "файлов") -> "файлов"."""
-    n = abs(int(count))
-    if 11 <= n % 100 <= 14:
-        return many
-    if n % 10 == 1:
-        return one
-    return few if 2 <= n % 10 <= 4 else many
+def plural(count, one: str, few: str, many: str) -> str:
+    """The form of a word that goes with `count` in the current language: plural(5, *pl("file|files"))."""
+    return common.plural(count, one, few, many)
 
 
 def number(value: float, digits: int = 0) -> str:
-    """1234.5 -> "1 234,5" (groups apart, a decimal comma), as format.js num() writes it."""
+    """1234.5 -> "1,234.5" in English, "1 234,5" in Russian, as format.js num() writes it."""
     digits = max(0, digits)
-    text = f"{abs(value):,.{digits}f}".replace(",", NBSP).replace(".", ",")
+    text = f"{abs(value):,.{digits}f}" if common.language() != "ru" else f"{abs(value):,.{max(0, digits)}f}".replace(",", NBSP).replace(".", ",")
     return ("\u2212" if value < 0 and round(abs(value), digits) != 0 else "") + text
 
 
@@ -137,7 +133,7 @@ def size_text(value: float | None) -> str:
     if value is None:
         return "\u2014"
     size, unit = float(value), 0
-    units = ("Б", "КБ", "МБ", "ГБ", "ТБ")
+    units = (Msg('B'), Msg('KB'), Msg('MB'), Msg('GB'), Msg('TB'))
     while size >= 1024 and unit < len(units) - 1:
         size /= 1024
         unit += 1
@@ -152,14 +148,14 @@ def duration_text(seconds: float) -> str:
     """"45 с", "3 мин 05 с", "1 ч 02 мин"."""
     total = max(0, int(round(seconds)))
     if total < 60:
-        return f"{total}{NBSP}с"
+        return tr('{0}{1}s', (total), (NBSP))
     if total < 3600:
-        return f"{total // 60}{NBSP}мин {total % 60:02d}{NBSP}с"
-    return f"{total // 3600}{NBSP}ч {total % 3600 // 60:02d}{NBSP}мин"
+        return tr('{0}{1}min {2:02d}{3}s', (total // 60), (NBSP), (total % 60), (NBSP))
+    return tr('{0}{1}h {2:02d}{3}min', (total // 3600), (NBSP), (total % 3600 // 60), (NBSP))
 
 
 def files_text(count: int) -> str:
-    return f"{number(count)} {plural(count, 'файл', 'файла', 'файлов')}"
+    return f"{number(count)} {plural(count, *pl('file|files'))}"
 
 
 def clean_line(text: str, limit: int = LINE_CHARS) -> str:
@@ -222,8 +218,8 @@ def _module(ctx, name: str, what: str):
     """Another backend module, or ApiError (503) that says it did not load."""
     module = ctx.module(name)
     if module is None:
-        reason = ctx.module_errors.get(name, "не загружен")
-        raise ApiError(f"Раздел «{what}» не загрузился ({reason}).", status=503)
+        reason = ctx.module_errors.get(name, Msg('not loaded'))
+        raise ApiError(tr('The "{0}" section did not load ({1}).', (what), (reason)), status=503)
     return module
 
 
@@ -278,9 +274,9 @@ def damaged_reason(name: str, size: int, mtime: float, now: float) -> str:
     lower = name.lower()
     leftover = lower.endswith((".tmp", ".new")) or ".tmp-" in lower
     if leftover and now - mtime > 3600:
-        return "остаток прерванной записи"
+        return Msg('the remains of an interrupted write')
     if size == 0 and not leftover and now - mtime > 60:
-        return "пустой файл"
+        return Msg('empty file')
     return ""
 
 
@@ -326,19 +322,19 @@ def folders(ctx) -> dict:
     saves = core._saves_module()
     game = ctx.game_dir()
     entries = [
-        ("game", "Папка игры", game, "Ваша копия игры. Лаунчер её только читает."),
-        ("data", "Папка данных", data, "Кэши и сохранения рантайма."),
-        ("cache", "Кэш шейдеров", core.cache_dir(ctx.settings()), "Переведённые шейдеры, конвейеры и картинки."),
-        ("saves", "Сохранения", saves.saves_root(data), "Сохранения игры."),
-        ("save_backups", "Резервные копии сохранений", saves.backups_dir(data), "ZIP-архивы и удалённые сохранения."),
-        ("quarantine", "Карантин кэша", os.path.join(data, "cache-quarantine"),
-         "Повреждённые файлы кэша, перенесённые лаунчером."),
-        ("logs", "Журналы", core.logs_dir(), "Журналы запусков play-*.log."),
-        ("captures", "Захваты кадров", core.captures_dir(), "Снимки F9."),
-        ("screenshots", "Скриншоты", core.screenshot_dirs(ctx.repo)[0], "Скриншоты из меню F4."),
-        ("dxcache", "Кэш драйвера NVIDIA", dxcache_dir(core), "Общий кэш драйвера; лаунчер его не трогает."),
-        ("builds", "Сборки рантайма", os.path.join(runtime_dir(ctx), "target"), "leonida.exe и файлы сборки."),
-        ("settings", "Настройки лаунчера", ctx.settings_dir, "Файлы victora\\*.json."),
+        ("game", Msg('Game folder'), game, Msg('Your copy of the game. The launcher only reads it.')),
+        ("data", Msg('Data folder'), data, Msg('Runtime caches and saves.')),
+        ("cache", Msg('Shader cache'), core.cache_dir(ctx.settings()), Msg('Translated shaders, pipelines and pictures.')),
+        ("saves", Msg('Saves'), saves.saves_root(data), Msg('Game saves.')),
+        ("save_backups", Msg('Save backups'), saves.backups_dir(data), Msg('ZIP archives and deleted saves.')),
+        ("quarantine", Msg('Cache quarantine'), os.path.join(data, "cache-quarantine"),
+         Msg('Damaged cache files moved by the launcher.')),
+        ("logs", Msg('Logs'), core.logs_dir(), Msg('Launch logs play-*.log.')),
+        ("captures", Msg('Frame captures'), core.captures_dir(), Msg('F9 snapshots.')),
+        ("screenshots", Msg('Screenshots'), core.screenshot_dirs(ctx.repo)[0], Msg('Screenshots from the F4 menu.')),
+        ("dxcache", Msg('NVIDIA driver cache'), dxcache_dir(core), Msg("The driver's shared cache; the launcher does not touch it.")),
+        ("builds", Msg('Runtime builds'), os.path.join(runtime_dir(ctx), "target"), Msg('leonida.exe and build files.')),
+        ("settings", Msg('Launcher settings'), ctx.settings_dir, Msg('The victora\\*.json files.')),
     ]
     return {key: {"label": label, "path": path or "", "hint": hint} for key, label, path, hint in entries}
 
@@ -371,14 +367,14 @@ def parse_manifest(data: object, name: str = "") -> dict:
     """The manifest as {title, version, expected_exe, files: [(name, size, sha256)], bytes}; ApiError when it is not
     one (every entry must have a relative name with "/", a size and a SHA-256)."""
     if not isinstance(data, dict) or not isinstance(data.get("files"), dict) or not data["files"]:
-        raise ApiError(f"Манифест {name} не читается: в нём нет списка файлов.", status=500)
+        raise ApiError(tr('Manifest {0} cannot be read: it has no file list.', (name)), status=500)
     files = []
     for rel, info in data["files"].items():
         size = info.get("size") if isinstance(info, dict) else None
         digest = info.get("sha256") if isinstance(info, dict) else None
         if not _safe_name(rel) or isinstance(size, bool) or not isinstance(size, int) or size < 0 \
                 or not isinstance(digest, str) or not SHA256.fullmatch(digest.lower()):
-            raise ApiError(f"Манифест {name} не читается: запись «{str(rel)[:80]}» неполная.", status=500)
+            raise ApiError(tr('Manifest {0} cannot be read: the entry "{1}" is incomplete.', (name), (str(rel)[:80])), status=500)
         files.append((rel, size, digest.lower()))
     return {"title": str(data.get("title") or "Xbox Series package"), "version": str(data.get("version") or ""),
             "expected_exe": str(data.get("expected_exe") or ""), "files": files,
@@ -389,12 +385,12 @@ def manifest(ctx) -> dict:
     """The newest manifest of the checkout, parsed once per change of the file. ApiError when there is none."""
     paths = manifest_paths(ctx.repo)
     if not paths:
-        raise ApiError("В репозитории нет манифеста пакета (game/xbox-*.json): проверять не с чем.", status=404)
+        raise ApiError(Msg('The repository has no package manifest (game/xbox-*.json): nothing to check against.'), status=404)
     path = paths[-1]
     try:
         key = (path, os.stat(path).st_mtime_ns)
     except OSError as err:
-        raise ApiError(f"Манифест не читается: {err.strerror or err}", status=500) from None
+        raise ApiError(tr('The manifest cannot be read: {0}', (err.strerror or err)), status=500) from None
     state = _st(ctx)
     with state.lock:
         if state.manifest and state.manifest[0] == key:
@@ -440,7 +436,7 @@ def check_presence(game: str, files: list, progress=None) -> dict:
             unreadable.append({"name": rel, "expected": size, "why": err.strerror or str(err)})
             continue
         if not stat.S_ISREG(info.st_mode):
-            missing.append({"name": rel, "expected": size, "why": "не файл"})
+            missing.append({"name": rel, "expected": size, "why": Msg('not a file')})
         elif info.st_size != size:
             wrong.append({"name": rel, "expected": size, "actual": info.st_size})
         else:
@@ -497,14 +493,14 @@ def _summary(result: dict) -> str:
     """One line of a check's result, for the job card."""
     problems = result["problems"]
     if not problems:
-        what = "размеры" if result["mode"] == "quick" else "SHA-256"
-        return f"Всё совпадает: {files_text(result['checked'])} ({what})."
+        what = Msg('sizes') if result["mode"] == "quick" else "SHA-256"
+        return tr('Everything matches: {0} ({1}).', (files_text(result['checked'])), (what))
     parts = []
-    for key, word in (("missing", "нет"), ("wrong_size", "другой размер"), ("wrong_hash", "не совпал SHA-256"),
-                      ("unreadable", "не читается")):
+    for key, word in (("missing", Msg('no')), ("wrong_size", Msg('different size')), ("wrong_hash", Msg('SHA-256 does not match', 1)),
+                      ("unreadable", Msg('cannot be read'))):
         if result["counts"].get(key):
             parts.append(f"{word}: {result['counts'][key]}")
-    return f"Найдены расхождения ({', '.join(parts)}). Восстановите эти файлы из своей копии игры."
+    return tr('Mismatches found ({0}). Restore these files from your copy of the game.', (', '.join(parts)))
 
 
 def _cap(items: list) -> list:
@@ -517,7 +513,7 @@ def verify(ctx, mode: str, progress, files: list | None = None, game: str | None
     files = found["files"] if found is not None else files
     game = game if game is not None else ctx.game_dir()
     started = time.time()
-    progress(0, len(files), "Проверка наличия и размеров")
+    progress(0, len(files), Msg('Checking presence and sizes'))
     presence = check_presence(game, files, progress)
     wrong_hash: list = []
     unreadable = list(presence["unreadable"])
@@ -533,8 +529,8 @@ def verify(ctx, mode: str, progress, files: list | None = None, game: str | None
                     spent = max(0.001, time.monotonic() - clock)
                     rate = done[0] / spent
                     left = (total - done[0]) / rate if rate > 0 else 0
-                    text = (f"{rel}: {size_text(done[0])} из {size_text(total)}, {size_text(rate)}/с"
-                            + (f", осталось около {duration_text(left)}" if done[0] > 64 * 1024 * 1024 else ""))
+                    text = (tr('{0}: {1} of {2}, {3}/s', (rel), (size_text(done[0])), (size_text(total)), (size_text(rate)))
+                            + (tr(', about {0} left', (duration_text(left))) if done[0] > 64 * 1024 * 1024 else ""))
                     progress(done[0], total, text)
                 try:
                     got = sha256_of(_target(game, rel), on_bytes, progress.check)
@@ -575,16 +571,16 @@ def start_verify(ctx, body: dict) -> dict:
     mode = common.arg_choice(body, "mode", ("quick", "full"), "quick")
     game = ctx.game_dir()
     if not game:
-        raise ApiError("Папка игры не выбрана: укажите её в настройках лаунчера, затем повторите проверку.",
+        raise ApiError(Msg('The game folder is not selected: set it in the launcher settings, then repeat the check.'),
                        need="game_dir")
     if not os.path.isdir(game):
-        raise ApiError(f"Папки игры нет: {game}. Укажите её заново.", status=404, need="game_dir")
+        raise ApiError(tr('The game folder does not exist: {0}. Set it again.', (game)), status=404, need="game_dir")
     manifest(ctx)
     if mode == "full":
-        ctx.require_no_game("проверить файлы по SHA-256 (полное чтение игры мешает ей)")
+        ctx.require_no_game(Msg('check the files by SHA-256 (reading the whole game gets in its way)'))
     other = _running(ctx, "verify-quick", "verify-full")
     if other is not None:
-        raise ApiError(f"Уже выполняется: {other['title']}.", status=409, job=other["id"])
+        raise ApiError(tr('Already running: {0}.', (other['title'])), status=409, job=other["id"])
 
     def work(progress):
         result = verify(ctx, mode, progress, game=game)
@@ -597,10 +593,10 @@ def start_verify(ctx, body: dict) -> dict:
 
 # ---------------------------------------------------------------- the shader cache
 
-CACHE_PARTS = (("shaders", "Шейдеры"), ("pipelines", "Конвейеры"), ("images", "Картинки"))
+CACHE_PARTS = (("shaders", Msg('Shaders')), ("pipelines", Msg('Pipelines')), ("images", Msg('Pictures')))
 
 # A preparation of the shaders reads and writes the cache: its clean-up and the move of its broken files wait for it.
-PREPARING = "Идёт подготовка шейдеров: дождитесь её конца или остановите её."
+PREPARING = Msg('Shader preparation is running: wait for it to finish or stop it.')
 # The warm's lock (the Shader Center plan, SC-7): opened exclusively by `leonida warm` for its whole life, a second
 # warm refuses while it is held. Not cache: never judged broken, never moved by a clean-up.
 WARM_LOCK = ("pipelines", "warm.lock")
@@ -758,19 +754,19 @@ def preparation(ctx, folder: str | None = None) -> dict | None:
         if kind == "prepare":
             return {"source": "runner", "why": PREPARING, "pid": None, "job": None}
         if kind == "play" and _runner_stage(ctx, runner) in PREPARATION_STAGES:
-            return {"source": "play", "why": PREPARING + " Сейчас её выполняет запуск игры перед стартом.",
+            return {"source": "play", "why": PREPARING + Msg(' The game launch is running it now before start.'),
                     "pid": None, "job": None}
     folder = folder if folder is not None else cache_folder(ctx)
     lock = warm_lock(folder) if folder else None
     if lock is not None:
         where = os.path.join(*WARM_LOCK)
-        holder = f"держит процесс {lock['pid']}" if lock["pid"] is not None else "открыт другим процессом"
-        return {"source": "lock", "why": f"{PREPARING} Файл {where} {holder}.", "pid": lock["pid"], "job": None}
+        holder = tr('held by process {0}', (lock['pid'])) if lock["pid"] is not None else Msg('open in another process')
+        return {"source": "lock", "why": tr('{0} File {1} {2}.', (PREPARING), (where), (holder)), "pid": lock["pid"], "job": None}
     for job in ctx.jobs.list():
         name = str(job.get("name") or "")
         if job.get("state") == "running" and (name == SHADER_JOB_PREFIX or name.startswith(SHADER_JOB_PREFIX + "-")):
             title = job.get("title") or name
-            return {"source": "job", "why": f"{PREPARING} Выполняется: {title}.", "pid": None, "job": job.get("id")}
+            return {"source": "job", "why": tr('{0} Running: {1}.', (PREPARING), (title)), "pid": None, "job": job.get("id")}
     return None
 
 
@@ -799,7 +795,7 @@ def _cache_busy(ctx, folder: str, game_too: bool) -> str:
         return found["why"]
     runner = ctx.module("runner")
     if game_too and runner is not None and _try(lambda: runner.is_running(), False):
-        return "Начался запуск из лаунчера."
+        return Msg('A launch from the launcher has started.')
     return ""
 
 
@@ -894,8 +890,7 @@ def split_text(stranded: list[tuple[str, str]]) -> str:
         return ""
     now = "; ".join(sorted({os.path.dirname(path) for path, _place in stranded}))
     places = "; ".join(sorted({os.path.dirname(place) for _path, place in stranded}))
-    return (f" Библиотека конвейеров разделилась: {files_text(len(stranded))} не удалось вернуть из карантина "
-            f"({now}) в {places} — верните вручную.")
+    return (tr(' The pipeline library got split: {0} could not be returned from quarantine ({1}) to {2} — return it by hand.', (files_text(len(stranded))), (now), (places)))
 
 
 def cache_scan(folder: str, now: float | None = None, check=None, progress=None) -> dict:
@@ -915,7 +910,7 @@ def cache_scan(folder: str, now: float | None = None, check=None, progress=None)
         part["files"] += 1
         seen[0] += 1
         if progress is not None and seen[0] % 2000 == 0:
-            progress(None, None, f"Просмотрено {files_text(seen[0])}")
+            progress(None, None, tr('Looked through {0}', (files_text(seen[0]))))
         why = damaged_reason(entry.name, info.st_size, info.st_mtime, now)
         if why and entry.name.lower() in LOCK_NAMES:
             why = ""            # a lock may be empty: it is not cache, and moving it would let a second warm in
@@ -947,7 +942,7 @@ def start_cache_scan(ctx, _body: dict) -> dict:
     driver = dxcache_dir(ctx.core)
 
     def work(progress):
-        progress(None, None, "Просмотр кэша шейдеров")
+        progress(None, None, Msg('Looking through the shader cache'))
         scan = cache_scan(folder, check=progress.check, progress=progress)
         size, count = walk(driver, check=progress.check) if os.path.isdir(driver) else (0, 0)
         scan["dxcache"] = {"folder": driver, "exists": os.path.isdir(driver), "bytes": size, "files": count}
@@ -958,7 +953,7 @@ def start_cache_scan(ctx, _body: dict) -> dict:
         public = _public_scan(scan)
         _save(ctx, "cache", {key: value for key, value in public.items() if key != "damaged"})
         broken = public["damaged_count"]
-        progress(None, None, f"Повреждённых файлов: {broken}." if broken else "Повреждённых файлов нет.")
+        progress(None, None, tr('Damaged files: {0}.', (broken)) if broken else Msg('No damaged files.'))
         return public
 
     return _start_job(ctx, "cache-scan", work)
@@ -967,15 +962,15 @@ def start_cache_scan(ctx, _body: dict) -> dict:
 def start_quarantine(ctx, body: dict) -> dict:
     scan_id = common.arg_str(body, "scan", max_len=40)
     if body.get("confirm") is not True:
-        raise ApiError("Перенос в карантин не подтверждён.", status=400)
+        raise ApiError(Msg('The move to quarantine was not confirmed.'), status=400)
     state = _st(ctx)
     with state.lock:
         scan = state.scan
-    refuse_cache_moves(ctx, "перенести файлы кэша", scan["folder"] if scan is not None else None)
+    refuse_cache_moves(ctx, Msg('move cache files'), scan["folder"] if scan is not None else None)
     if scan is None or scan.get("id") != scan_id:
-        raise ApiError("Список устарел: проверьте кэш ещё раз.", status=409)
+        raise ApiError(Msg('The list is out of date: check the cache again.'), status=409)
     if not scan["damaged"]:
-        raise ApiError("Повреждённых файлов нет: переносить нечего.", status=409)
+        raise ApiError(Msg('No damaged files: nothing to move.'), status=409)
 
     def work(progress):
         folder = scan["folder"]
@@ -991,7 +986,7 @@ def start_quarantine(ctx, body: dict) -> dict:
                 still.append(item["path"])
         why = _cache_busy(ctx, folder, game_too=True)
         if why:
-            raise ApiError(f"{why} Ничего не перенесено.", status=409)
+            raise ApiError(tr('{0} Nothing was moved.', (why)), status=409)
         # A broken file of the pipeline library takes the library's other files along: the library, its meta and
         # its name index are never parted.
         singles: list[str] = []
@@ -1023,11 +1018,11 @@ def start_quarantine(ctx, body: dict) -> dict:
         with state.lock:
             if state.scan is scan:
                 state.scan = None
-        text = f"Перенесено в карантин: {files_text(moved)}" if moved else "Переносить оказалось нечего"
+        text = tr('Moved to quarantine: {0}', (files_text(moved))) if moved else Msg('It turned out there was nothing to move')
         if along:
-            text += f", из них {files_text(along)} библиотеки конвейеров — вместе с повреждённым"
+            text += tr(', of them {0} of the pipeline library — together with the damaged one', (files_text(along)))
         if failed:
-            text += f"; не удалось перенести: {files_text(failed)} (заняты другой программой?)"
+            text += tr('; could not move: {0} (in use by another program?)', (files_text(failed)))
         text += "." + split_text(stranded)
         progress(None, None, text)
         ctx.changed("maintenance")
@@ -1149,7 +1144,7 @@ def _log_by_id(ctx, log_id: str) -> dict:
     for item in list_logs(ctx.core.logs_dir()):
         if item["id"] == log_id:
             return item
-    raise ApiError("Такого журнала нет (он мог быть удалён): обновите список.", status=404)
+    raise ApiError(Msg('There is no such log (it may have been deleted): refresh the list.'), status=404)
 
 
 def logs_tail(ctx, query: dict) -> dict:
@@ -1158,7 +1153,7 @@ def logs_tail(ctx, query: dict) -> dict:
     try:
         tail = tail_lines(item["path"], count)
     except OSError as err:
-        raise ApiError(f"Журнал не читается: {err.strerror or err}", status=500) from None
+        raise ApiError(tr('The log cannot be read: {0}', (err.strerror or err)), status=500) from None
     error = log_last_error(tail["lines"])
     return {"id": item["id"], "name": item["name"], "modified": item["modified"], "bytes": tail["bytes"],
             "partial": tail["partial"], "lines": tail["lines"], "error_line": error or None}
@@ -1185,12 +1180,12 @@ def open_thing(ctx, body: dict) -> dict:
         return ctx.open_file(item["path"])
     known = folders(ctx)
     if what not in known:
-        raise ApiError("Такой папки лаунчер не знает.", status=404)
+        raise ApiError(Msg('The launcher does not know such a folder.'), status=404)
     path = known[what]["path"]
     if not path:
-        raise ApiError(f"{known[what]['label']}: папка не выбрана.", status=404)
+        raise ApiError(tr('{0}: no folder selected.', (known[what]['label'])), status=404)
     if not os.path.isdir(path):
-        raise ApiError(f"{known[what]['label']}: папки ещё нет ({path}).", status=404)
+        raise ApiError(tr('{0}: the folder does not exist yet ({1}).', (known[what]['label']), (path)), status=404)
     return ctx.open_folder(path)
 
 
@@ -1254,20 +1249,20 @@ def action_command(ctx, action: str) -> list[str]:
     """The command of a tools button. ApiError when it cannot be made (no game folder, the graphics module)."""
     core = ctx.core
     if action == "dry-run":
-        config = _module(ctx, "config", "Графика")
+        config = _module(ctx, "config", Msg('Graphics'))
         return list(config.play_command(ctx)) + ["-DryRun"]
     if action == "prepare":
-        config = _module(ctx, "config", "Графика")
+        config = _module(ctx, "config", Msg('Graphics'))
         return list(config.play_command(ctx, prepare_only=True))
     if not common.WINDOWS:
-        raise ApiError("Эта команда есть только в Windows (см. docs/linux.md).", status=400)
+        raise ApiError(Msg('This command exists only on Windows (see docs/linux.md).'), status=400)
     if action == "build":
         return core.tool_command("build", ctx.repo)
     if action == "build-play":
         return core.tool_command("build", ctx.repo) + ["-Profile", "play"]
     if action == "get-dlss":
         return core.tool_command("get_dlss", ctx.repo) + ([] if dlss_plan(ctx)["streamline"] else ["-NoStreamline"])
-    raise ApiError("Такой команды нет.", status=404)
+    raise ApiError(Msg('There is no such command.'), status=404)
 
 
 def _shown(command: list) -> str:
@@ -1277,7 +1272,7 @@ def _shown(command: list) -> str:
 def run_action(ctx, body: dict) -> dict:
     action = common.arg_choice(body, "action", SPAWNING)
     if action in ("build", "build-play", "get-dlss") and body.get("confirm") is not True:
-        raise ApiError("Команда не подтверждена.", status=400)
+        raise ApiError(Msg('The command was not confirmed.'), status=400)
     if action == "prepare":
         # A warm that already works in the cache (its lock, a Shader Center job, a start's shader stages) is not
         # started a second time from here: the second would only wait on the lock and exit.
@@ -1297,12 +1292,12 @@ def run_action(ctx, body: dict) -> dict:
         answer = common.preview(command)
         answer["action"] = action
         return answer
-    ctx.require_no_game({"dry-run": "сделать пробный запуск", "prepare": "подготовить шейдеры",
-                         "build": "пересобрать рантайм", "build-play": "пересобрать рантайм",
-                         "get-dlss": "скачать файлы DLSS"}[action])
+    ctx.require_no_game({"dry-run": Msg('run a trial launch'), "prepare": Msg('prepare shaders'),
+                         "build": Msg('rebuild the runtime'), "build-play": Msg('rebuild the runtime'),
+                         "get-dlss": Msg('download the DLSS files')}[action])
     other = _running(ctx, *SPAWNING)
     if other is not None:
-        raise ApiError(f"Уже выполняется: {other['title']}. Дождитесь конца или отмените.", status=409,
+        raise ApiError(tr('Already running: {0}. Wait for it to end or cancel it.', (other['title'])), status=409,
                        job=other["id"])
     title = JOB_TITLES[action]
 
@@ -1335,15 +1330,15 @@ def run_action(ctx, body: dict) -> dict:
                 progress(None, None, ctx.core.STAGE_NAMES[mark["stage"]])
 
         ctx.log("", "> " + _shown(command))
-        progress(None, None, "Запущено: " + title)
+        progress(None, None, Msg('Started: ') + title)
         code = common.run_process(ctx, command, cwd=ctx.repo, on_line=on_line, progress=progress)
         code &= 0xFFFFFFFF
         if code != 0:
-            last = f" Последняя строка: {tail[-1]}" if tail else ""
-            raise ApiError(f"{title}: завершено с кодом {code}.{last}", status=500)
-        text = {"dry-run": "Пробный запуск прошёл: настройки и проверка памяти в выводе.",
-                "prepare": "Шейдеры подготовлены.", "build": "Рантайм собран.",
-                "build-play": "Рантайм play собран.", "get-dlss": "Файлы DLSS скачаны."}[action]
+            last = tr(' Last line: {0}', (tail[-1])) if tail else ""
+            raise ApiError(tr('{0}: finished with code {1}.{2}', (title), (code), (last)), status=500)
+        text = {"dry-run": Msg('The trial launch passed: the settings and memory check are in the output.'),
+                "prepare": Msg('Shaders prepared.'), "build": Msg('Runtime built.'),
+                "build-play": Msg('play runtime built.'), "get-dlss": Msg('DLSS files downloaded.')}[action]
         progress(None, None, text)
         ctx.changed("maintenance")
         return {"code": code, "action": action, "verdict": found.get("verdict"), "picture": found.get("picture"),
@@ -1365,10 +1360,10 @@ def redact(text: str, home: str, named: list[tuple[str, str]]) -> str:
         for variant in {base, base.replace("\\", "/"), base.replace("/", "\\")}:
             text = re.sub(re.escape(variant), lambda _m, label=label: label, text, flags=re.IGNORECASE)
     text = re.sub(r"(?i)\b([a-z]:[\\/](?:users|documents and settings)[\\/])([^\\/\s\"'<>:;,]+)",
-                  lambda m: m.group(1) + "<пользователь>", text)
+                  lambda m: m.group(1) + Msg('<user>'), text)
     user = os.environ.get("USERNAME") or os.environ.get("USER") or ""
     if len(user) >= 3:
-        text = re.sub(rf"(?i)(?<![\w]){re.escape(user)}(?![\w])", "<пользователь>", text)
+        text = re.sub(rf"(?i)(?<![\w]){re.escape(user)}(?![\w])", Msg('<user>'), text)
     return text
 
 
@@ -1378,7 +1373,7 @@ def _git(ctx, *args: str) -> str:
 
 
 def _gb(value) -> str:
-    return f"{number(value, 1)} ГБ" if isinstance(value, (int, float)) and not isinstance(value, bool) else "\u2014"
+    return tr('{0} GB', (number(value, 1))) if isinstance(value, (int, float)) and not isinstance(value, bool) else "\u2014"
 
 
 def _when(stamp) -> str:
@@ -1391,94 +1386,102 @@ def diagnostics_report(ctx, home: str | None = None, facts: dict | None = None) 
     """The text a user copies into a bug report. No game data, no path with the user's name, no game folder."""
     core = ctx.core
     home = home if home is not None else os.path.expanduser("~")
-    lines: list[str] = [f"{common.APP_NAME} — отчёт для диагностики", f"Создан: {_when(time.time())}", ""]
+    lines: list[str] = [tr('{0} — diagnostics report', (common.APP_NAME)), tr('Created: {0}', (_when(time.time()))), ""]
     win = platform.win32_ver() if common.WINDOWS else ()
     system = f"Windows {win[0]} ({win[1]})" if win and win[1] else platform.platform(terse=True)
     commit = _git(ctx, "rev-parse", "--short", "HEAD")
     branch = _git(ctx, "rev-parse", "--abbrev-ref", "HEAD")
-    lines += ["[Лаунчер]",
-              f"Версия: {common.VERSION}; Python {platform.python_version()}; {system}",
-              f"Репозиторий: {commit or 'нет git'}" + (f" ({branch})" if branch and branch != "HEAD" else ""),
-              f"Режим: {'запуск разрешён' if ctx.can_run else 'просмотр (--no-run)'}", ""]
-    lines.append("[Рантайм]")
+    lines += [Msg('[Launcher]'),
+              tr('Version: {0}; Python {1}; {2}', (common.VERSION), (platform.python_version()), (system)),
+              tr('Repository: {0}', (commit or Msg('no git'))) + (f" ({branch})" if branch and branch != "HEAD" else ""),
+              tr('Mode: {0}', (Msg('launching allowed') if ctx.can_run else Msg('preview (--no-run)'))), ""]
+    lines.append(Msg('[Runtime]'))
+    runtime_paths = []
+    runtimes = ctx.module("runtimes")
+    if runtimes is not None:
+        listing = _try(lambda: runtimes.listing(ctx)) or {}
+        known = [r for r in listing.get("runtimes") or [] if isinstance(r, dict)]
+        runtime_paths = [r.get("path") or "" for r in known]
+        active_one = next((r for r in known if r.get("active")), None)
+        if active_one is None:
+            lines.append(Msg('Active runtime: none selected'))
+        else:
+            sha = active_one.get("sha256") or ""
+            lines.append(tr('Active runtime: {0}; {1}; version {2}; build {3}; commit {4}; SHA-256 {5}',
+                            active_one.get("kind") or "—", active_one.get("status_text") or "—",
+                            active_one.get("version") or "—", active_one.get("build") or "—",
+                            active_one.get("commit") or "—", sha[:16] or "—"))
+            for problem in active_one.get("problems") or []:
+                lines.append(f"  ! {problem.get('text')}")
+            for limit in active_one.get("limits") or []:
+                lines.append(f"  - {limit}")
+        counts = {s: sum(1 for r in known if r.get("status") == s) for s in ("supported", "partial", "unsupported")}
+        lines.append(tr('Runtimes known: {0} (supported {1}, partially {2}, unsupported {3})', len(known),
+                        counts["supported"], counts["partial"], counts["unsupported"]))
     for profile in ("diag", "play"):
         info = build_info(ctx, profile)
         if info["exists"]:
-            lines.append(f"{profile}: leonida.exe собран {_when(info['built'])}, {size_text(info['bytes'])}; "
-                         f"возможности: {', '.join(info['features']) or 'не записаны'}")
+            lines.append(tr('{0}: leonida.exe built {1}, {2}; features: {3}', (profile), (_when(info['built'])), (size_text(info['bytes'])), (', '.join(info['features']) or Msg('not recorded'))))
         else:
-            lines.append(f"{profile}: не собран")
+            lines.append(tr('{0}: not built', (profile)))
     dlss = dlss_files(ctx)
-    lines.append("DLSS: " + (f"nvngx_dlss.dll есть ({size_text(dlss['bytes'])})" if dlss["present"]
-                             else "файлов NVIDIA нет (Get-NVIDIA-DLSS.cmd)"))
-    lines.append("FidelityFX (AMD): " + ("файлы есть" if dlss["amd_present"] else "файлов нет"))
+    lines.append("DLSS: " + (tr('nvngx_dlss.dll present ({0})', (size_text(dlss['bytes']))) if dlss["present"]
+                             else Msg('no NVIDIA files (Get-NVIDIA-DLSS.cmd)')))
+    lines.append("FidelityFX (AMD): " + (Msg('files present') if dlss["amd_present"] else Msg('no files')))
     found = _try(lambda: manifest(ctx))
-    lines.append(f"Манифест пакета: {found['file']} ({len(found['files'])} файлов)" if found else "Манифест: нет")
+    lines.append(tr('Package manifest: {0} ({1} files)', (found['file']), (len(found['files']))) if found else Msg('Manifest: none'))
     lines.append("")
 
     hardware = ctx.module("hardware")
     if facts is None and hardware is not None:
         facts = _try(lambda: hardware.facts(ctx))
-    lines.append("[Компьютер]")
+    lines.append(Msg('[Computer]'))
     if isinstance(facts, dict):
         card = core.main_card(facts)
         driver = core.nvidia_driver(str(card.get("driver", ""))) if card.get("driver") else "\u2014"
-        lines += [f"Процессор: {facts.get('cpu') or '—'} ({facts.get('cores') or '—'} ядер, "
-                  f"{facts.get('threads') or '—'} потоков)",
-                  f"Видеокарта: {card.get('name') or '—'}, драйвер {driver}, видеопамять {_gb(facts.get('vram_gb'))}",
-                  f"ОЗУ: {_gb(facts.get('ram_gb'))}; предел выделяемой памяти (commit): "
-                  f"{_gb(facts.get('commit_limit_gb'))}; файл подкачки "
-                  + ("системный" if facts.get("page_auto") else "задан вручную") + ": "
+        lines += [tr('Processor: {0} ({1} cores, {2} threads)', (facts.get('cpu') or '—'), (facts.get('cores') or '—'), (facts.get('threads') or '—')),
+                  tr('Graphics card: {0}, driver {1}, video memory {2}', (card.get('name') or '—'), (driver), (_gb(facts.get('vram_gb')))),
+                  tr('RAM: {0}; commit limit: {1}; page file ', (_gb(facts.get('ram_gb'))), (_gb(facts.get('commit_limit_gb'))))
+                  + (Msg('system-managed') if facts.get("page_auto") else Msg('set by hand')) + ": "
                   + (", ".join(f"{p.get('path')} {_gb(p.get('gb'))}" for p in facts.get("page_files", [])
                                if isinstance(p, dict)) or "—")]
         drives = [d for d in facts.get("drives", []) if isinstance(d, dict)]
         if drives:
-            lines.append("Диски: " + "; ".join(f"{d.get('drive')} свободно {_gb(d.get('free_gb'))} из "
-                                                f"{_gb(d.get('gb'))}" for d in drives))
+            lines.append(Msg('Drives: ') + "; ".join(tr('{0} {1} free of {2}', (d.get('drive')), (_gb(d.get('free_gb'))), (_gb(d.get('gb')))) for d in drives))
     else:
-        lines.append("Сведения о системе не получены.")
+        lines.append(Msg('System information was not received.'))
     memory = common.memory_status()
     if memory:
-        lines.append(f"Память сейчас: ОЗУ свободно {size_text(memory['ram_free_mb'] * 1048576)} из "
-                     f"{size_text(memory['ram_total_mb'] * 1048576)}; выделяемой памяти свободно "
-                     f"{size_text(memory['commit_free_mb'] * 1048576)} из "
-                     f"{size_text(memory['commit_limit_mb'] * 1048576)}")
+        lines.append(tr('Memory now: RAM free {0} of {1}; committable memory free {2} of {3}', (size_text(memory['ram_free_mb'] * 1048576)), (size_text(memory['ram_total_mb'] * 1048576)), (size_text(memory['commit_free_mb'] * 1048576)), (size_text(memory['commit_limit_mb'] * 1048576))))
     lines.append("")
 
-    lines.append("[Профиль и команда запуска]")
+    lines.append(Msg('[Profile and launch command]'))
     config = ctx.module("config")
     describe = None
     if config is None:
-        lines.append(f"Раздел «Графика» не загрузился: {ctx.module_errors.get('config', 'не загружен')}")
+        lines.append(tr('The "Graphics" section did not load: {0}', (ctx.module_errors.get('config', Msg('not loaded')))))
     else:
         try:
             describe = config.describe(ctx)
         except ApiError as err:
-            lines.append(f"Описание настроек: {err.message}")
+            lines.append(tr('Settings description: {0}', (err.message)))
         except Exception as err:   # noqa: BLE001 (another agent's module)
-            lines.append(f"Описание настроек: ошибка {type(err).__name__}: {err}")
+            lines.append(tr('Settings description: error {0}: {1}', (type(err).__name__), (err)))
         if isinstance(describe, dict):
             res = lambda pair: "×".join(str(v) for v in pair) if isinstance(pair, (list, tuple)) else "—"  # noqa: E731
             sharpen = describe.get("sharpen")
             sharpen = number(sharpen, 2).rstrip("0").rstrip(",") if isinstance(sharpen, (int, float)) \
                 and not isinstance(sharpen, bool) else "—"
-            lines.append(f"Профиль: {describe.get('profile_name') or '—'} ({describe.get('profile_id') or '—'}); "
-                         f"{describe.get('console') or '—'}; апскейлер {describe.get('upscaler') or '—'}; "
-                         f"вывод {res(describe.get('output'))}, рендер {res(describe.get('render'))}; "
-                         f"ограничение кадров {describe.get('fps_cap') if describe.get('fps_cap') else 'нет'}; "
-                         f"резкость {sharpen}; набор настроек игры {describe.get('title_graphics') or '—'}; "
-                         f"{describe.get('anisotropy_text') or 'анизотропия —'}; трассировка "
-                         f"{'вкл' if describe.get('ray_tracing') else 'выкл'}; "
-                         f"{'во весь экран' if describe.get('fullscreen') else 'в окне'}")
+            lines.append(tr('Profile: {0} ({1}); {2}; upscaler {3}; output {4}, render {5}; frame limit {6}; sharpness {7}; game settings set {8}; {9}; ray tracing {10}; {11}', (describe.get('profile_name') or '—'), (describe.get('profile_id') or '—'), (describe.get('console') or '—'), (describe.get('upscaler') or '—'), (res(describe.get('output'))), (res(describe.get('render'))), (describe.get('fps_cap') if describe.get('fps_cap') else Msg('no')), (sharpen), (describe.get('title_graphics') or '—'), (describe.get('anisotropy_text') or Msg('anisotropy —')), (Msg('on', 1) if describe.get('ray_tracing') else Msg('off', 1)), (Msg('fullscreen') if describe.get('fullscreen') else Msg('windowed'))))
             for warning in describe.get("warnings") or []:
                 lines.append(f"  ! {warning}")
         try:
             command = config.play_command(ctx)
-            lines.append("Команда: " + subprocess.list2cmdline([str(word) for word in command]))
+            lines.append(Msg('Command: ') + subprocess.list2cmdline([str(word) for word in command]))
         except ApiError as err:
-            lines.append(f"Команда: не собрана ({err.message})")
+            lines.append(tr('Command: not built ({0})', (err.message)))
         except Exception as err:   # noqa: BLE001
-            lines.append(f"Команда: ошибка {type(err).__name__}: {err}")
+            lines.append(tr('Command: error {0}: {1}', (type(err).__name__), (err)))
     if hardware is not None and isinstance(describe, dict):
         warnings = _try(lambda: hardware.warnings(ctx, describe.get("console") or "series-s"), [])
         for warning in warnings or []:
@@ -1487,46 +1490,55 @@ def diagnostics_report(ctx, home: str | None = None, facts: dict | None = None) 
             lines.append(f"  ! {warning}")
     lines.append("")
 
-    lines.append("[Последние запуски]")
+    lines.append(Msg('[Last launches]'))
     runs = _runs(ctx)[:5]
     if not runs:
-        lines.append("Запусков из этого лаунчера ещё не было.")
+        lines.append(Msg('There have been no launches from this launcher yet.'))
     for entry in runs:
         numbers = _scene_numbers(entry)
-        fps = (f"сцена {number(numbers['fps'], 1)} FPS"
-               + (f", 1 % худших кадров {number(numbers['low'], 1)}" if numbers["low"] is not None else "")
-               if numbers["fps"] is not None and numbers["scene_frames"] else "сцена не измерена")
+        fps = (tr('scene {0} FPS', (number(numbers['fps'], 1)))
+               + (tr(', 1 % worst frames {0}', (number(numbers['low'], 1))) if numbers["low"] is not None else "")
+               if numbers["fps"] is not None and numbers["scene_frames"] else Msg('scene not measured'))
         lines.append(f"{_when(entry.get('when'))} — {entry.get('verdict') or '—'} — "
                      f"{entry.get('profile_name') or '—'} — {fps}")
         if entry.get("error_line"):
             lines.append(f"  {clean_line(str(entry['error_line']), 300)}")
     error = core.last_error_line(ctx.log_tail(2000)["lines"])
     if error:
-        lines.append(f"Последняя ошибка в выводе: {clean_line(error, 300)}")
+        lines.append(tr('Last error in the output: {0}', (clean_line(error, 300))))
     settings = ctx.settings()
-    named = [(settings.get("game_dir", "").strip(), "<папка игры>"),
-             (_try(ctx.data_root, ""), "<папка данных>"),
-             (_try(ctx.mods_dir, ""), "<папка модов>"),
-             (ctx.settings_dir, "<настройки лаунчера>")]
+    named = [(settings.get("game_dir", "").strip(), Msg('<game folder>')),
+             (_try(ctx.data_root, ""), Msg('<data folder>')),
+             (_try(ctx.mods_dir, ""), Msg('<mods folder>')),
+             (ctx.settings_dir, Msg('<launcher settings>'))]
+    for path in runtime_paths:
+        # a runtime executable stands for itself by its name; a runtime folder (a checkout) by a label
+        if path and os.path.isfile(path):
+            named.append((os.path.dirname(path), Msg('<runtime folder>')))
+        elif path:
+            named.append((path, Msg('<runtime folder>')))
+    app_root = getattr(ctx, "app_root", None)
+    if app_root:
+        named.append((app_root, Msg('<launcher folder>')))
     return redact("\n".join(lines) + "\n", home, named)
 
 
 def start_report(ctx, _body: dict) -> dict:
     def work(progress):
-        progress(None, None, "Сбор сведений")
+        progress(None, None, Msg('Collecting information', 1))
         facts = None
         hardware = ctx.module("hardware")
         if hardware is not None:
             facts = _try(lambda: hardware.facts(ctx))
         if facts is None:
-            progress(None, None, "Опрос системы (PowerShell, несколько секунд)")
+            progress(None, None, Msg('Querying the system (PowerShell, a few seconds)'))
             facts = _try(ctx.core.read_facts)
         text = diagnostics_report(ctx, facts=facts)
         report = {"text": text, "at": time.time()}
         state = _st(ctx)
         with state.lock:
             state.report = report
-        progress(None, None, "Отчёт готов.")
+        progress(None, None, Msg('The report is ready.'))
         return report
 
     return _start_job(ctx, "report", work)
@@ -1537,16 +1549,16 @@ def save_report(ctx, _body: dict) -> dict:
     with state.lock:
         report = state.report
     if report is None:
-        raise ApiError("Сначала соберите отчёт.", status=409)
+        raise ApiError(Msg('Build the report first.'), status=409)
     name = "victora-diagnostics-" + time.strftime("%Y%m%d-%H%M", time.localtime(report["at"])) + ".txt"
-    path = ctx.pick_file("Сохранить отчёт", os.path.expanduser("~"), (("Текст", "*.txt"),), save=True, name=name)
+    path = ctx.pick_file(Msg('Save report'), os.path.expanduser("~"), ((Msg('Text'), "*.txt"),), save=True, name=name)
     if not path:
         return {"saved": None}
     try:
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(report["text"])
     except OSError as err:
-        raise ApiError(f"Отчёт не сохранён: {err.strerror or err}", status=500) from None
+        raise ApiError(tr('The report was not saved: {0}', (err.strerror or err)), status=500) from None
     return {"saved": path}
 
 
@@ -1572,11 +1584,11 @@ def reset_preview(ctx, _query: dict) -> dict:
 
 def reset_settings(ctx, body: dict) -> dict:
     if body.get("confirm") is not True:
-        raise ApiError("Сброс не подтверждён.", status=400)
-    ctx.require_no_game("сбросить настройки лаунчера")
+        raise ApiError(Msg('The reset was not confirmed.'), status=400)
+    ctx.require_no_game(Msg('reset the launcher settings'))
     names = _settings_files(ctx)
     if not names:
-        return {"removed": [], "backup": None, "text": "Сбрасывать нечего: настройки лаунчера ещё не записаны."}
+        return {"removed": [], "backup": None, "text": Msg('Nothing to reset: the launcher settings have not been written yet.')}
     backup = os.path.join(ctx.settings_dir, "backup-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(backup, exist_ok=True)
     for name in names:
@@ -1590,7 +1602,7 @@ def reset_settings(ctx, body: dict) -> dict:
             continue
     ctx.changed()
     return {"removed": removed, "backup": backup,
-            "text": f"Сброшено: {files_text(len(removed))}. Копия: {os.path.basename(backup)}."}
+            "text": tr('Reset: {0}. Copy: {1}.', (files_text(len(removed))), (os.path.basename(backup)))}
 
 
 def reset_title_graphics(ctx, body: dict) -> dict:
@@ -1598,8 +1610,8 @@ def reset_title_graphics(ctx, body: dict) -> dict:
     nothing written over it (config.restore_title_file: the anisotropy and the single keys "Как в наборе", no motion
     blur). A graphics module without that function gets only the set, and the answer says what is still written."""
     if body.get("confirm") is not True:
-        raise ApiError("Действие не подтверждено.", status=400)
-    config = _module(ctx, "config", "Графика")
+        raise ApiError(Msg('The action was not confirmed.'), status=400)
+    config = _module(ctx, "config", Msg('Graphics'))
     whole = getattr(config, "restore_title_file", None)
     setter = getattr(config, "set_option", None)
     if callable(whole):                        # config.restore_title_file(ctx): the set and every key over it
@@ -1610,18 +1622,17 @@ def reset_title_graphics(ctx, body: dict) -> dict:
         route = config.routes(ctx).get(("POST", "/api/config/option")) \
             if callable(getattr(config, "routes", None)) else None
         if route is None:
-            raise ApiError("Раздел «Графика» не умеет менять набор настроек игры.", status=501)
+            raise ApiError(Msg('The "Graphics" section cannot change the game settings set.'), status=501)
         answer = route({"id": "title_graphics", "value": "original"})
     ctx.changed("config")
     profile = answer.get("profile") if isinstance(answer, dict) else None
     custom = profile == "custom" or (isinstance(profile, dict) and profile.get("id") == "custom")
     if callable(whole):
-        text = "При следующем запуске файл настроек графики игры вернётся к первым значениям."
+        text = Msg("On the next launch the game's graphics settings file will return to its first values.")
     else:
-        text = ("Выбран набор «Исходный файл игры». Анизотропия и отдельные ключи, выбранные на странице "
-                "«Графика», по-прежнему будут записаны поверх.")
+        text = (Msg('The "Original game file" set is selected. Anisotropy and individual switches chosen on the "Graphics" page will still be written on top.'))
     if custom:
-        text += " Профиль стал «Свои настройки»."
+        text += Msg(' The profile became "Custom settings".')
     return {"done": True, "text": text, "custom": custom, "whole": callable(whole)}
 
 
@@ -1653,8 +1664,8 @@ def _drive(path: str) -> str:
 
 def disks(ctx) -> list[dict]:
     roles: dict = {}
-    for path, role in ((ctx.game_dir(), "игра"), (ctx.data_root(), "кэш и сохранения"),
-                       (ctx.core.local_data_dir(), "журналы и кэш драйвера"), (ctx.repo, "рантайм")):
+    for path, role in ((ctx.game_dir(), Msg('game')), (ctx.data_root(), Msg('cache and saves')),
+                       (ctx.core.local_data_dir(), Msg('logs and driver cache')), (ctx.repo, Msg('runtime'))):
         drive = _drive(path)
         if drive:
             roles.setdefault(drive, [])
@@ -1699,7 +1710,7 @@ def _game_size(ctx, game: str, force: bool, progress) -> dict | None:
     cached = _saved(ctx).get("game_size")
     if not force and isinstance(cached, dict) and cached.get("path") == game and cached.get("mtime") == mtime:
         return dict(cached, cached=True)
-    progress(None, None, "Подсчёт папки игры")
+    progress(None, None, Msg('Counting the game folder'))
     size, count = walk(game, check=progress.check)
     result = {"path": game, "mtime": mtime, "bytes": size, "files": count, "at": time.time()}
     _save(ctx, "game_size", result)
@@ -1725,7 +1736,7 @@ def storage_scan(ctx, force: bool, progress) -> dict:
 
     folders_found: dict = {}
     if data and os.path.isdir(data):
-        progress(None, None, "Подсчёт папки данных")
+        progress(None, None, Msg('Counting the data folder'))
         size, count = walk(data, each, progress.check)
         folders_found["data"] = {"path": data, "bytes": size, "files": count}
         for key in ("cache", "saves", "save_backups", "quarantine"):
@@ -1735,21 +1746,21 @@ def storage_scan(ctx, force: bool, progress) -> dict:
         folders_found["game"] = {"path": game["path"], "bytes": game["bytes"], "files": game["files"],
                                  "cached": game["cached"]}
     screenshots = known["screenshots"]["path"]
-    for key, label in (("logs", "журналов"), ("captures", "захватов"), ("screenshots", "скриншотов"),
-                       ("dxcache", "кэша драйвера"), ("builds", "сборок рантайма"), ("settings", "настроек")):
+    for key, label in (("logs", Msg('logs')), ("captures", Msg('captures')), ("screenshots", Msg('screenshots')),
+                       ("dxcache", Msg('the driver cache')), ("builds", Msg('runtime builds')), ("settings", Msg('settings'))):
         path = known[key]["path"]
         if not path or not os.path.isdir(path):
             continue
-        progress(None, None, f"Подсчёт {label}")
+        progress(None, None, tr('Counting {0}', (label)))
         skip = (screenshots,) if key == "builds" else ()
         size, count = walk(path, check=progress.check, skip=skip)
         folders_found[key] = {"path": path, "bytes": size, "files": count}
     kinds = []
-    for key, label in (("game", "Игра"), ("cache", "Кэш шейдеров"), ("saves", "Сохранения"),
-                       ("save_backups", "Копии сохранений"), ("quarantine", "Карантин кэша"),
-                       ("data_other", "Прочие данные"), ("logs", "Журналы"), ("captures", "Захваты кадров"),
-                       ("screenshots", "Скриншоты"), ("dxcache", "Кэш драйвера NVIDIA"),
-                       ("builds", "Сборки рантайма")):
+    for key, label in (("game", Msg('Game')), ("cache", Msg('Shader cache')), ("saves", Msg('Saves')),
+                       ("save_backups", Msg('Save copies')), ("quarantine", Msg('Cache quarantine')),
+                       ("data_other", Msg('Other data')), ("logs", Msg('Logs')), ("captures", Msg('Frame captures')),
+                       ("screenshots", Msg('Screenshots')), ("dxcache", Msg('NVIDIA driver cache')),
+                       ("builds", Msg('Runtime builds'))):
         if key == "data_other":
             amount = parts["data_other"] if "data" in folders_found else None
         else:
@@ -1766,7 +1777,7 @@ def start_storage_scan(ctx, body: dict) -> dict:
     def work(progress):
         result = storage_scan(ctx, force, progress)
         _save(ctx, "storage", result)
-        progress(None, None, f"Подсчитано: {size_text(result['total'])}.")
+        progress(None, None, tr('Counted: {0}.', (size_text(result['total']))))
         return result
 
     return _start_job(ctx, "storage-scan", work)
@@ -1874,7 +1885,7 @@ def plan_items(ctx, kind: str, days: int, now: float | None = None) -> tuple[str
             items.append({"name": name + (os.sep if os.path.isdir(path) else ""), "path": path,
                           "bytes": _entry_size(path), "folder": os.path.isdir(path)})
         return folder, items
-    raise ApiError("Такой очистки нет.", status=404)
+    raise ApiError(Msg('There is no such cleanup.'), status=404)
 
 
 # In <cache>\pipelines: what the game was seen to draw with and the title's shaders those pipelines need (the
@@ -1906,10 +1917,10 @@ def kept_entries(folder: str) -> list[str]:
             for name in sorted(_listdir(place)) if pipelines_kept(name, os.path.join(place, name))]
 
 CLEANUPS = {
-    "logs": "Старые журналы",
-    "quarantine": "Карантин кэша",
-    "captures": "Старые захваты кадров",
-    "shader-cache": "Кэш шейдеров",
+    "logs": Msg('Old logs'),
+    "quarantine": Msg('Cache quarantine'),
+    "captures": Msg('Old frame captures'),
+    "shader-cache": Msg('Shader cache'),
 }
 # The clean-ups a preparation of the shaders refuses: the cache itself, and its quarantine (a repair of the cache
 # moves damaged files into it while it runs).
@@ -2051,19 +2062,19 @@ def _under(path: str, folder: str) -> bool:
 def run_cleanup(ctx, body: dict) -> dict:
     plan_id = common.arg_str(body, "plan", max_len=40)
     if body.get("confirm") is not True:
-        raise ApiError("Очистка не подтверждена.", status=400)
+        raise ApiError(Msg('The cleanup was not confirmed.'), status=400)
     state = _st(ctx)
     with state.lock:
         plan = state.plans.get(plan_id)
     if plan is None or time.time() - plan["at"] > PLAN_TTL:
-        raise ApiError("Список устарел: откройте очистку ещё раз.", status=409)
+        raise ApiError(Msg('The list is out of date: open the cleanup again.'), status=409)
     cache = cache_folder(ctx)
     if plan["kind"] == "shader-cache":
-        refuse_cache_moves(ctx, "очистить кэш шейдеров", plan["folder"])
+        refuse_cache_moves(ctx, Msg('clear the shader cache'), plan["folder"])
     elif plan["kind"] in CACHE_KINDS:
         refuse_while_preparing(ctx, cache)
     if not plan["items"]:
-        raise ApiError("Удалять нечего.", status=409)
+        raise ApiError(Msg('Nothing to delete.'), status=409)
 
     # The shader cache goes to the cache's quarantine, not to nothing: a start of the same day brings it back by
     # moving the folder back, and "Карантин кэша" deletes it for good.
@@ -2091,7 +2102,7 @@ def run_cleanup(ctx, body: dict) -> dict:
                 # what was moved is whole and the rest stays where it was.
                 why = _cache_busy(ctx, cache, game_too=plan["kind"] == "shader-cache")
                 if why:
-                    raise ApiError(f"{why} Очистка остановлена: готово {index} из {count}.{split_text(stranded)}",
+                    raise ApiError(tr('{0} Cleanup stopped: {1} of {2} done.{3}', (why), (index), (count), (split_text(stranded))),
                                    status=409)
             if item.get("members"):
                 members = members_now(item)
@@ -2122,19 +2133,18 @@ def run_cleanup(ctx, body: dict) -> dict:
         with state.lock:
             state.plans.pop(plan_id, None)
         if aside is not None:
-            text = (f"{CLEANUPS[plan['kind']]}: {size_text(freed)} перенесено в карантин кэша ({aside}); списки "
-                    "конвейеров игры и замеры сборок оставлены") + (
-                f", не удалось перенести: {files_text(failed)} (заняты другой программой?)" if failed else "") + "." + (
+            text = (tr("{0}: {1} moved to the cache quarantine ({2}); the game's pipeline lists and build measurements were kept", (CLEANUPS[plan['kind']]), (size_text(freed)), (aside))) + (
+                tr(', could not move: {0} (in use by another program?)', (files_text(failed))) if failed else "") + "." + (
                 split_text(stranded))
         else:
-            text = f"{CLEANUPS[plan['kind']]}: освобождено {size_text(freed)}" + (
-                f", не удалось удалить: {files_text(failed)} (заняты другой программой?)" if failed else "") + "."
+            text = tr('{0}: freed {1}', (CLEANUPS[plan['kind']]), (size_text(freed))) + (
+                tr(', could not delete: {0} (in use by another program?)', (files_text(failed))) if failed else "") + "."
         progress(count, count, text)
         ctx.changed("maintenance")
         return {"kind": plan["kind"], "removed": removed, "freed": freed, "failed": failed,
                 "stranded": len(stranded), "text": text}
 
-    return _start_job(ctx, "cleanup", work, title=f"Очистка: {CLEANUPS[plan['kind']].lower()}")
+    return _start_job(ctx, "cleanup", work, title=tr('Cleanup: {0}', (CLEANUPS[plan['kind']].lower())))
 
 
 # ---------------------------------------------------------------- the desktop shortcut
@@ -2201,16 +2211,16 @@ def make_shortcut(ctx, _body: dict) -> dict:
     command = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
                SHORTCUT_SCRIPT.strip()]
     if not common.WINDOWS:
-        raise ApiError("Ярлык делается только в Windows.", status=400)
+        raise ApiError(Msg('A shortcut can only be made on Windows.'), status=400)
     if not os.path.isfile(paths["target"]):
-        raise ApiError(f"Нет файла {paths['target']}: ярлыку не на что указывать.", status=404)
+        raise ApiError(tr('There is no file {0}: the shortcut has nothing to point to.', (paths['target'])), status=404)
     if not ctx.can_run:
         answer = common.preview(command)
         answer["env"] = {"VICTORA_LINK_TARGET": paths["target"], "VICTORA_LINK_ICON": paths["icon"]}
         return answer
 
     def work(progress):
-        progress(None, None, "Создание ярлыка")
+        progress(None, None, Msg('Creating a shortcut'))
         env = dict(os.environ, VICTORA_LINK_NAME=SHORTCUT_NAME, VICTORA_LINK_TARGET=paths["target"],
                    VICTORA_LINK_DIR=paths["dir"], VICTORA_LINK_ICON=paths["icon"])
         try:
@@ -2218,13 +2228,13 @@ def make_shortcut(ctx, _body: dict) -> dict:
                                   timeout=60, check=False, stdin=subprocess.DEVNULL, env=env,
                                   creationflags=common.NO_WINDOW)
         except (OSError, subprocess.SubprocessError) as err:
-            raise ApiError(f"PowerShell не запустился: {err}", status=500) from None
+            raise ApiError(tr('PowerShell did not start: {0}', (err)), status=500) from None
         if done.returncode != 0:
             why = (done.stderr or done.stdout).strip().splitlines()
-            raise ApiError("Ярлык не создан" + (f": {why[-1]}" if why else "."), status=500)
+            raise ApiError(Msg('The shortcut was not created') + (f": {why[-1]}" if why else "."), status=500)
         path = done.stdout.strip().splitlines()[-1] if done.stdout.strip() else ""
-        progress(None, None, "Ярлык создан на рабочем столе.")
-        return {"path": path, "text": "Ярлык «VICTORA Engine Launcher» создан на рабочем столе."}
+        progress(None, None, Msg('The shortcut was created on the desktop.'))
+        return {"path": path, "text": Msg('The "VICTORA Engine Launcher" shortcut was created on the desktop.')}
 
     return _start_job(ctx, "shortcut", work)
 
@@ -2241,7 +2251,7 @@ def overview(ctx, query: dict) -> dict:
     profile = None
     config_error = None
     if config is None:
-        config_error = f"Раздел «Графика» не загрузился ({ctx.module_errors.get('config', 'не загружен')})."
+        config_error = tr('The "Graphics" section did not load ({0}).', (ctx.module_errors.get('config', Msg('not loaded'))))
     else:
         try:
             described = config.describe(ctx)

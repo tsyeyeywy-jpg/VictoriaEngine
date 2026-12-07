@@ -46,6 +46,8 @@
 //
 // The page imports nothing and touches no global: everything comes in ctx (CONTRACT.md "A page module").
 
+import { t, pl } from "../i18n.js";
+
 const NB = " ";
 const DASH = "—";
 const JOBS_MIN = 1;
@@ -55,139 +57,139 @@ const FRESH_S = 10;             // a status file not rewritten for this long is 
 
 const MODES = {
   precompile: {
-    label: "Предкомпиляция шейдеров",
-    short: "Предкомпиляция",
-    hint: "Перевод всех шейдеров игры и сборка конвейеров, с которыми рисовали прошлые запуски этого профиля, "
-      + "и тех, что пришлось собирать в игре.",
+    label: t("Shader precompilation"),
+    short: t("Precompilation"),
+    hint: t("Translation of all the game's shaders and building of the pipelines that previous launches of this profile drew with, ")
+      + t("and of those that had to be built in game."),
   },
-  full: { label: "Полная подготовка графики", short: "Полная" },
+  full: { label: t("Full graphics preparation"), short: t("Full") },
 };
-const MODE_SHORT = { quick: "Быстрый", none: "Быстрый", precompile: "Предкомпиляция", used: "Предкомпиляция",
-  full: "Полная" };
+const MODE_SHORT = { quick: t("Quick"), none: t("Quick"), precompile: t("Precompilation"), used: t("Precompilation"),
+  full: t("Full") };
 const UNTIL = [
-  { value: "0", label: "без ограничения" }, { value: "60", label: "1 ч" }, { value: "120", label: "2 ч" },
-  { value: "240", label: "4 ч" },
+  { value: "0", label: t("unlimited") }, { value: "60", label: t("1 h") }, { value: "120", label: t("2 h") },
+  { value: "240", label: t("4 h") },
 ];
 
 const KIND_ROWS = [
-  { id: "vs_ps", of: "by_kind", label: "Графические (вершинный + пиксельный)" },
-  { id: "screen", of: "families", label: "из них полноэкранные проходы", sub: true },
-  { id: "ms_ps", of: "by_kind", label: "Mesh (mesh + пиксельный)" },
-  { id: "ms", of: "by_kind", label: "Mesh без пиксельного" },
-  { id: "vs", of: "by_kind", label: "Вершинный без пиксельного" },
-  { id: "cs", of: "by_kind", label: "Вычислительные" },
-  { id: "rt", of: "families", label: "из них трассировка лучей (по именам программ)", sub: true },
-  { id: "derived", of: "derived", label: "Производные (другие форматы целей, маска сэмплов)" },
+  { id: "vs_ps", of: "by_kind", label: t("Graphics (vertex + pixel)") },
+  { id: "screen", of: "families", label: t("of them full-screen passes"), sub: true },
+  { id: "ms_ps", of: "by_kind", label: t("Mesh (mesh + pixel)") },
+  { id: "ms", of: "by_kind", label: t("Mesh without pixel") },
+  { id: "vs", of: "by_kind", label: t("Vertex without pixel") },
+  { id: "cs", of: "by_kind", label: t("Compute") },
+  { id: "rt", of: "families", label: t("of them ray tracing (by program names)"), sub: true },
+  { id: "derived", of: "derived", label: t("Derived (other target formats, sample mask)") },
 ];
 const TOP_KINDS = ["vs_ps", "ms_ps", "ms", "cs", "vs"];
 const STAGE_ROWS = [
-  { id: "vertex", label: "Вершинные" }, { id: "pixel", label: "Пиксельные" },
-  { id: "compute", label: "Вычислительные" }, { id: "mesh", label: "Mesh" },
-  { id: "other", label: "Другие стадии консоли" },
+  { id: "vertex", label: t("Vertex") }, { id: "pixel", label: t("Pixel") },
+  { id: "compute", label: t("Compute") }, { id: "mesh", label: "Mesh" },
+  { id: "other", label: t("Other console stages") },
 ];
 const CHECK_GROUPS = [
-  { id: "translations", label: "Переведённые шейдеры" },
-  { id: "book_shaders", label: "Шейдеры, записанные запусками" },
-  { id: "book_pipelines", label: "Конвейеры, записанные запусками" },
-  { id: "lists", label: "Списки прошлых запусков" },
-  { id: "library", label: "Библиотека конвейеров" },
-  { id: "parts", label: "Части подготовки" },
-  { id: "session_parts", label: "Сессионные части игры" },
+  { id: "translations", label: t("Translated shaders") },
+  { id: "book_shaders", label: t("Shaders recorded by launches") },
+  { id: "book_pipelines", label: t("Pipelines recorded by launches") },
+  { id: "lists", label: t("Lists of previous launches") },
+  { id: "library", label: t("Pipeline library") },
+  { id: "parts", label: t("Preparation parts") },
+  { id: "session_parts", label: t("The game's session parts") },
 ];
 const CHECK_REASONS = {
-  torn: "оборванный хвост", blake3: "не сходится контрольная сумма", hash: "не сходится контрольная сумма",
-  meta: "не сходится с описанием", zero_pages: "пустые страницы по 4 КБ", refused: "устройство отказало",
-  device_removed: "видеокарта сбросилась при загрузке", parse: "не читается", misframed: "сбита разметка записей",
-  missing_shader: "ссылается на отсутствующий шейдер", decode: "не распаковывается", vsh2: "не сходится контрольная сумма",
-  driver: "другой драйвер", old_driver: "прежний драйвер", translator: "старая версия переводчика",
-  unreferenced: "на них никто не ссылается", tmp: "оставшиеся временные файлы",
+  torn: t("truncated tail"), blake3: t("checksum does not match"), hash: t("checksum does not match"),
+  meta: t("does not match the description"), zero_pages: t("empty 4 KB pages"), refused: t("device refused"),
+  device_removed: t("the graphics card reset while loading"), parse: t("cannot be read"), misframed: t("record layout is broken"),
+  missing_shader: t("refers to a missing shader"), decode: t("cannot be unpacked"), vsh2: t("checksum does not match"),
+  driver: t("different driver"), old_driver: t("previous driver"), translator: t("old translator version"),
+  unreferenced: t("nothing refers to them"), tmp: t("leftover temporary files"),
 };
-const STALE_WORDS = { driver: "другом драйвере", profile: "другом профиле", runtime: "другой сборке рантайма",
-  settings: "другом наборе настроек" };
-const BASIS_WORDS = { "warm-times": "по прошлым сборкам на этом драйвере", "session-median": "по медиане этой сборки" };
+const STALE_WORDS = { driver: t("a different driver"), profile: t("a different profile"), runtime: t("a different runtime build"),
+  settings: t("a different settings set") };
+const BASIS_WORDS = { "warm-times": t("from previous builds on this driver"), "session-median": t("from this build's median") };
 const WARM_ACTIVE = ["planning", "running", "pausing", "paused", "cancelling"];
-const SET_WORDS = { used: "конвейеры прошлых запусков профиля", missed: "собранные в игре", derived: "производные",
-  full: "все записанные конвейеры", rt: "профиль с трассировкой лучей" };
+const SET_WORDS = { used: t("pipelines of previous launches of the profile"), missed: t("built in game"), derived: t("derived"),
+  full: t("all recorded pipelines"), rt: t("profile with ray tracing") };
 
 const TEXT = {
-  subtitle: "Перевод шейдеров игры и сборка конвейеров (PSO) до запуска, проверка и восстановление кэша. Все числа — "
-    + "из файлов кэша и отчётов рантайма на этом ПК.",
-  emptyTitle: "Готовность ещё не проверялась",
-  emptyText: "Рантайм посчитает по файлам кэша, что готово для этой видеокарты, драйвера и профиля: без компиляции, "
-    + "игра не запускается.",
-  gameCheck: "Игра запущена: проверка откроет видеокарту — дождитесь конца игры.",
-  gameChange: "Игра запущена: кэш нельзя менять, пока она работает.",
-  gamePrepare: "Игра запущена: подготовить шейдеры можно после её закрытия.",
-  preparing: "Идёт подготовка шейдеров: дождитесь её конца или остановите её.",
-  preparingElsewhere: "Идёт подготовка шейдеров не из этого лаунчера: дождитесь её конца.",
-  starting: "Идёт запуск игры.",
-  startingPrepare: "Идёт запуск игры: подготовить шейдеры отдельно можно после её закрытия.",
-  partsOff: "Подготовка сейчас кладёт конвейеры только в кэш драйвера NVIDIA. Найдёт ли их там игра, проверить нельзя "
-    + "(02.12.2026 игра с драйвером 610.88 собирала многие из них заново; причина не установлена), поэтому они не "
-    + "входят в «Готово».",
-  rtHint: "Трассировка меняет перевод части шейдеров: это отдельный набор, собираются только изменившиеся конвейеры. "
-    + "Замер на другом ПК (RTX 4060 Ti): перевод 96 с, 4 873 конвейера за 10 мин; на этом ПК не измерялось. "
-    + "Включается трассировка только на странице «Графика».",
-  jobsHint: "Каждый процесс берёт 0,3–0,9 ГБ выделяемой памяти; при нехватке их станет меньше сами.",
-  pause: "Пауза: новые конвейеры не берутся; процессы дособирают текущий (обычно секунды, самый долгий измеренный — "
-    + "48 с) и записывают свои части. Память освобождается.",
-  translating: "Перевод шейдеров на паузу не ставится: его можно остановить — переведённое сохраняется сразу и "
-    + "повторно не переводится.",
-  stopTitle: "Остановить подготовку?",
-  stopText: "Собранное сохранено: каждый процесс записывает свою часть каждые 10 конвейеров. В следующий раз "
-    + "подготовка продолжится с того же места.",
-  rules: "Раз в секунду: меньше 4 ГБ для выделения — меньше процессов; меньше 2 ГБ дольше 10 с — пауза; меньше 1,2 ГБ "
-    + "— остановка. GPU 87 °C и выше — пауза до 80 °C (порог лаунчера: сборка нагружает процессор, а не видеокарту). "
-    + "Меньше 3 ГБ на диске кэша или 5 ГБ на диске кэша драйвера — пауза. Файл подкачки, драйвер и настройки Windows "
-    + "лаунчер не меняет.",
-  cpuTemp: "Windows не сообщает её без стороннего драйвера, а лаунчер такие драйверы не ставит. Процессы сборки "
-    + "работают с самым низким приоритетом.",
-  checkHint: "Читает файлы кэша и сверяет контрольные суммы; ничего не меняет.",
-  limit: "Проверка ловит испорченные и чужие файлы. Целый, но неверно работающий шейдер она не найдёт: это задача "
-    + "тестов переводчика.",
-  inGameNote: "Конвейеры, собранные в игре, записаны и войдут в следующую подготовку первыми.",
-  compareNote: "Сравнивайте один участок игры при одних настройках: у каждого запуска указан профиль.",
-  noSc8: "этот запуск такого счёта не записал: он появится с обновлением рантайма",
-  noRun: "запусков игры из этого лаунчера ещё не было",
-  noBackend: "лаунчер не прислал сведений о кэше",
-  noRuns: "лаунчер не прислал историю запусков",
-  noPlan: "появится после проверки готовности",
-  noShaders: "отчёта о переводе ещё нет: рантайм пишет его при подготовке шейдеров",
-  noSizes: "размеры переводов и кэша драйвера берутся из проверки кэша на странице «Инструменты»: нажмите там "
-    + "«Проверить кэш»",
-  noLibrary: "файла библиотеки конвейеров сейчас нет",
-  dxcacheOnly: "только для сведения; лаунчер его не трогает",
-  noSample: "замеров ПК пока нет",
-  noCheck: "проверка целостности ещё не запускалась",
-  noEta: "оценка появится после первой сборки на этом драйвере",
+  subtitle: t("Translating the game's shaders and building pipelines (PSO) before launch, checking and repairing the cache. All numbers come ")
+    + t("from the cache files and runtime reports on this PC."),
+  emptyTitle: t("Readiness has not been checked yet"),
+  emptyText: t("The runtime will work out from the cache files what is ready for this graphics card, driver and profile: no compiling, ")
+    + t("the game is not launched."),
+  gameCheck: t("The game is running: the check opens the graphics card — wait for the game to end."),
+  gameChange: t("The game is running: the cache cannot be changed while it runs."),
+  gamePrepare: t("The game is running: shaders can be prepared after it closes."),
+  preparing: t("Shader preparation is running: wait for it to finish or stop it."),
+  preparingElsewhere: t("Shader preparation is running, not from this launcher: wait for it to finish."),
+  starting: t("The game is being launched."),
+  startingPrepare: t("The game is being launched: shaders can be prepared separately after it closes."),
+  partsOff: t("Preparation now puts the pipelines only into the NVIDIA driver cache. Whether the game finds them there cannot be checked ")
+    + t("(on 02.12.2026 the game with driver 610.88 rebuilt many of them; the cause is not established), so they are not ")
+    + t("counted in \"Ready\"."),
+  rtHint: t("Ray tracing changes the translation of some shaders: it is a separate set, only the changed pipelines are built. ")
+    + t("Measured on another PC (RTX 4060 Ti): translation 96 s, 4,873 pipelines in 10 min; not measured on this PC. ")
+    + t("Ray tracing is turned on only on the \"Graphics\" page."),
+  jobsHint: t("Each process takes 0.3–0.9 GB of committable memory; when memory runs short there will be fewer of them by themselves."),
+  pause: t("Pause: no new pipelines are taken; the processes finish the current one (usually seconds, the longest measured was ")
+    + t("48 s) and write their parts. Memory is freed."),
+  translating: t("Shader translation cannot be paused: it can be stopped — what is translated is saved at once and ")
+    + t("is not translated again."),
+  stopTitle: t("Stop preparation?"),
+  stopText: t("What is built is saved: each process writes its part every 10 pipelines. Next time ")
+    + t("the preparation continues from the same place."),
+  rules: t("Once a second: under 4 GB to commit — fewer processes; under 2 GB for longer than 10 s — pause; under 1.2 GB ")
+    + t("— stop. GPU at 87 °C and above — pause until 80 °C (the launcher's threshold: the build loads the CPU, not the graphics card). ")
+    + t("Under 3 GB on the cache drive or 5 GB on the driver cache drive — pause. The launcher does not change the page file, the driver ")
+    + t("or Windows settings."),
+  cpuTemp: t("Windows does not report it without a third-party driver, and the launcher does not install such drivers. The build processes ")
+    + t("run at the lowest priority."),
+  checkHint: t("Reads the cache files and verifies checksums; changes nothing."),
+  limit: t("The check catches damaged and foreign files. It will not find an intact shader that works incorrectly: that is the job of ")
+    + t("the translator's tests."),
+  inGameNote: t("Pipelines built in game are recorded and will go first in the next preparation."),
+  compareNote: t("Compare the same part of the game at the same settings: each launch shows its profile."),
+  noSc8: t("this launch did not record this count: it will appear with a runtime update"),
+  noRun: t("there have been no game launches from this launcher yet"),
+  noBackend: t("the launcher sent no cache information"),
+  noRuns: t("the launcher sent no launch history"),
+  noPlan: t("will appear after the readiness check"),
+  noShaders: t("no translation report yet: the runtime writes it while preparing shaders"),
+  noSizes: t("translation and driver cache sizes come from the cache check on the \"Tools\" page: press ")
+    + t("\"Check cache\" there"),
+  noLibrary: t("there is no pipeline library file now"),
+  dxcacheOnly: t("for information only; the launcher does not touch it"),
+  noSample: t("no PC measurements yet"),
+  noCheck: t("the integrity check has not run yet"),
+  noEta: t("the estimate will appear after the first build on this driver"),
 };
 
 const UNAVAILABLE = [
   {
-    title: "DXR: Ray Tracing State Objects, DXR-библиотеки, таблицы шейдеров (SBT), шейдеры Ray Generation, Closest "
-      + "Hit, Any Hit и Miss",
-    reason: "игра их не использует: лучи она трассирует сама, вычислительными шейдерами по структурам BVH консоли; "
-      + "они входят в строку «трассировка лучей».",
+    title: t("DXR: Ray Tracing State Objects, DXR libraries, shader tables (SBT), Ray Generation, Closest ")
+      + t("Hit, Any Hit and Miss shaders"),
+    reason: t("the game does not use them: it traces rays itself, with compute shaders over the console's BVH structures; ")
+      + t("they are in the \"ray tracing\" row."),
   },
   {
-    title: "BLAS и TLAS",
-    reason: "их строит и обновляет сама игра во время игры, в своей памяти, из загружаемой геометрии; статические "
-      + "приходят готовыми в данных игры и распаковываются её же программами. Построить их заранее правильно нельзя.",
+    title: t("BLAS and TLAS"),
+    reason: t("the game itself builds and updates them during play, in its own memory, from the loaded geometry; static ones ")
+      + t("come ready in the game's data and are unpacked by its own programs. They cannot be built correctly in advance."),
   },
   { title: "Amplification, hull, domain, geometry", reason: null },
   {
-    title: "Конвейеры DLSS",
-    reason: "их создаёт библиотека NVIDIA при первом кадре с DLSS; рантайму готовить нечего.",
+    title: t("DLSS pipelines"),
+    reason: t("the NVIDIA library creates them on the first frame with DLSS; the runtime has nothing to prepare."),
   },
   {
-    title: "Освещение, тени, отражения, материалы, постобработка",
-    reason: "отдельно не считаются: делить шейдеры по назначению можно только угадывая по именам. Все они входят в "
-      + "виды выше.",
+    title: t("Lighting, shadows, reflections, materials, post-processing"),
+    reason: t("are not counted separately: shaders can be split by purpose only by guessing from names. All of them are in ")
+      + t("the kinds above."),
   },
   {
-    title: "Конвейеры, которые игра ещё не создавала",
-    reason: "их пары шейдеров и состояние известны только из вызовов игры. Запуск записывает их, следующая подготовка "
-      + "собирает.",
+    title: t("Pipelines the game has not created yet"),
+    reason: t("their shader pairs and state are known only from the game's calls. A launch records them, the next preparation ")
+      + t("builds them."),
   },
 ];
 
@@ -287,7 +289,7 @@ function fresh(updated) {
 
 export default {
   id: "shaders",
-  title: "Шейдеры",
+  title: t("Shaders"),
   icon: "layers",
   order: 25,
 
@@ -406,7 +408,7 @@ export default {
         return null;
       }
       const rt = p.ray_tracing === true || p.rt === true;
-      return `${fmt.consoleName(p.console)}${rt ? " с трассировкой лучей" : ""}`;
+      return `${fmt.consoleName(p.console)}${rt ? t(" with ray tracing") : ""}`;
     }
 
     function currentProfile() {
@@ -580,7 +582,7 @@ export default {
     // ---------------------------------------------------------------- actions
 
     function message(err) {
-      return err && err.message ? String(err.message) : String(err || "Неизвестная ошибка.");
+      return err && err.message ? String(err.message) : String(err || t("Unknown error."));
     }
 
     /** The backend's notes on a start (what its command could not carry), as texts. */
@@ -592,15 +594,15 @@ export default {
     function showPreview(answer, what) {
       const line = (answer.would_run || []).map((word) => (/\s/.test(word) ? `"${word}"` : word)).join(" ");
       return ui.modal({
-        title: "Режим просмотра",
+        title: t("Preview mode"),
         icon: "eye",
         class: "page-shaders-dialog",
         body: [
-          h("p", {}, `${what}: лаунчер открыт с --no-run. Была бы выполнена команда:`),
+          h("p", {}, t`${what}: the launcher was opened with --no-run. The command that would have run:`),
           h("pre", { class: "sc-command selectable" }, line || DASH),
           ...notesOf(answer).map((note) => h("p", { class: "sc-note" }, note)),
         ],
-        actions: [{ label: "Понятно", kind: "primary", value: true, autofocus: true }],
+        actions: [{ label: t("OK"), kind: "primary", value: true, autofocus: true }],
       }).open();
     }
 
@@ -631,11 +633,11 @@ export default {
         const job = await bar.follow(answer.job);
         if (job.state === "done") {
           const result = o(job.result);
-          ctx.toast(words(result.text, job.text) || `${what}: готово.`, "ok");
+          ctx.toast(words(result.text, job.text) || t`${what}: done.`, "ok");
         } else if (job.state === "cancelled") {
-          ctx.toast(`${what}: отменено.`, "info");
+          ctx.toast(t`${what}: cancelled.`, "info");
         } else if (job.state === "failed") {
-          ctx.toast(job.error || `${what}: не удалось.`, "bad");
+          ctx.toast(job.error || t`${what}: failed.`, "bad");
         }
       }
       await loadOverview();
@@ -667,17 +669,17 @@ export default {
       const rt = Boolean(choice.rt) && !optionOff("rt");
       const lines = [
         `${MODES[mode] ? MODES[mode].label : mode}.`,
-        `Процессов сборки: ${jobs}${until ? `, не дольше ${UNTIL.find((u) => u.value === String(until)).label}` : ""}.`,
+        t`Build processes: ${jobs}${until ? t`, no longer than ${UNTIL.find((u) => u.value === String(until)).label}` : ""}.`,
       ];
       if (rt) {
-        lines.push("Затем отдельно — профиль с трассировкой лучей.");
+        lines.push(t("Then separately — the profile with ray tracing."));
       }
-      lines.push("Пока идёт подготовка, игру отсюда не запустить; подготовку можно поставить на паузу или "
-        + "остановить — собранное сохраняется.");
+      lines.push(t("While preparation is running, the game cannot be launched from here; the preparation can be paused or ")
+        + t("stopped — what is built is saved."));
       const yes = await ctx.confirm({
-        title: resume ? "Продолжить подготовку?" : "Начать подготовку?",
+        title: resume ? t("Continue preparation?") : t("Start preparation?"),
         text: lines.join("\n\n"),
-        confirmLabel: resume ? "Продолжить" : "Подготовить",
+        confirmLabel: resume ? t("Resume") : t("Prepare"),
         icon: "layers",
       });
       if (!yes) {
@@ -701,18 +703,18 @@ export default {
       }
       answer = o(answer);
       if (answer.preview) {
-        await showPreview(answer, "Подготовка не запускалась");
+        await showPreview(answer, t("Preparation was not started"));
         return;
       }
       // The mode that runs is the backend's: a start that cannot carry the one asked runs another, and says so.
       const ran = MODES[answer.mode] ? answer.mode : mode;
       const notes = notesOf(answer);
       if (answer.asked_mode && answer.mode && answer.mode !== answer.asked_mode && !notes.length) {
-        notes.push(`Идёт ${MODES[ran].label.toLowerCase()}, а не ${(MODES[answer.asked_mode]
-          ? MODES[answer.asked_mode].label : answer.asked_mode).toLowerCase()}: команда запуска не передала режим.`);
+        notes.push(t`${MODES[ran].label.toLowerCase()} is running, not ${(MODES[answer.asked_mode]
+          ? MODES[answer.asked_mode].label : answer.asked_mode).toLowerCase()}: the launch command did not pass the mode.`);
       }
       startNotes = notes.length ? { notes, at: unixNow() } : null;
-      ctx.toast(`${MODES[ran].label}: подготовка началась.`, "ok");
+      ctx.toast(t`${MODES[ran].label}: preparation started.`, "ok");
       for (const note of notes) {
         ctx.toast(note, "warn", { timeout: 12000 });
       }
@@ -723,12 +725,12 @@ export default {
     /** Why an option of the preparation (full, rt) cannot be chosen now; null when it can. */
     function optionOff(option) {
       if (option === "rt" && o(currentProfile()).ray_tracing === true) {
-        return "Профиль уже с трассировкой лучей: отдельный заход не нужен.";
+        return t("The profile already has ray tracing: a separate pass is not needed.");
       }
       const can = o(ov().can);
       if (can[option] === false) {
         return words(o(ov().can_why)[option], o(ov().why_of)[option], refusedOption[option])
-          || "лаунчер сообщил, что сейчас это недоступно, но не назвал причину";
+          || t("the launcher said this is not available now, but did not give a reason");
       }
       return can[option] === true ? null : refusedOption[option];
     }
@@ -736,7 +738,7 @@ export default {
     async function control(what, body) {
       const answer = await post(`/api/shaders/${what}`, body || {});
       if (answer && answer.preview) {
-        await showPreview(answer, "Ничего не изменилось");
+        await showPreview(answer, t("Nothing changed"));
       }
       await loadOverview();
     }
@@ -747,12 +749,12 @@ export default {
       const done = warmDone(w);
       const all = warmTotal(w);
       const yes = await ctx.confirm({
-        title: inPlay ? "Пропустить остаток подготовки?" : TEXT.stopTitle,
+        title: inPlay ? t("Skip the rest of the preparation?") : TEXT.stopTitle,
         text: inPlay
-          ? (known(done) && known(all) ? `Готово ${fmt.int(done)} из ${fmt.int(all)}; остальные будут собираться в игре.`
-            : "Остальные конвейеры будут собираться в игре.")
+          ? (known(done) && known(all) ? t`${fmt.int(done)} of ${fmt.int(all)} ready; the rest will be built in game.`
+            : t("The remaining pipelines will be built in game."))
           : TEXT.stopText,
-        confirmLabel: inPlay ? "Пропустить" : "Остановить",
+        confirmLabel: inPlay ? t("Skip") : t("Stop"),
         danger: true,
       });
       if (yes) {
@@ -763,9 +765,9 @@ export default {
     // ---------------------------------------------------------------- frame: header
 
     const prepareBtn = ui.button({
-      label: "Подготовить", icon: "layers", kind: "primary", onClick: () => startPrepare(choice.mode, false),
+      label: t("Prepare"), icon: "layers", kind: "primary", onClick: () => startPrepare(choice.mode, false),
     });
-    el.append(ui.pageHeader({ title: "Центр шейдеров", subtitle: TEXT.subtitle, actions: prepareBtn }));
+    el.append(ui.pageHeader({ title: t("Shader Center"), subtitle: TEXT.subtitle, actions: prepareBtn }));
     const topBanners = h("div", { class: "sc-banners" });
     el.append(topBanners);
 
@@ -774,17 +776,17 @@ export default {
       const bar = ui.progress({ size: "s" });
       let jobId = null;
       const cancel = ui.button({
-        label: "Отменить", icon: "x", kind: "ghost", size: "s",
+        label: t("Cancel"), icon: "x", kind: "ghost", size: "s",
         onClick: () => (jobId ? api.post(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {}) : null),
       });
       const root = h("div", { class: "sc-job", hidden: true }, h("div", { class: "sc-job__bar" }, bar), cancel);
       root.follow = (id) => {
         jobId = id;
         root.hidden = false;
-        bar.set({ label: "Запуск…", value: null, text: "" });
+        bar.set({ label: t("Launch…"), value: null, text: "" });
         return ctx.trackJob(id, (job) => {
           const share = known(job.done) && known(job.total) && job.total > 0 ? job.done / job.total : null;
-          bar.set({ label: job.cancel_requested ? "Отменяется…" : (job.text || job.title || "Выполняется…"),
+          bar.set({ label: job.cancel_requested ? t("Cancelling…") : (job.text || job.title || t("Running…")),
             value: share, text: share !== null ? fmt.share(share) : "" });
           cancel.setDisabled(Boolean(job.cancel_requested));
         }).then((job) => {
@@ -800,23 +802,23 @@ export default {
 
     // ---------------------------------------------------------------- 1. Готовность
 
-    const readyStat = ui.stat({ label: "Готово к игре", unit: "%", size: "xl", tone: "gradient" });
-    const leftStat = ui.stat({ label: "Осталось собрать", size: "l" });
-    const shadersStat = ui.stat({ label: "Шейдеры переведены", size: "l" });
-    const diskStat = ui.stat({ label: "Кэш на диске", size: "l" });
+    const readyStat = ui.stat({ label: t("Ready to play"), unit: "%", size: "xl", tone: "gradient" });
+    const leftStat = ui.stat({ label: t("Left to build"), size: "l" });
+    const shadersStat = ui.stat({ label: t("Shaders translated"), size: "l" });
+    const diskStat = ui.stat({ label: t("Cache on disk"), size: "l" });
     const readyEmpty = h("div", { class: "sc-empty" });
     const readyBanners = h("div", { class: "sc-banners" });
     const identityBox = h("div", { class: "sc-identity" });
     const planJob = jobBar();
     const planBtn = ui.button({
-      label: "Проверить готовность", icon: "refresh", kind: "secondary", size: "s",
-      onClick: () => runJob("/api/shaders/plan", {}, "Проверка готовности", planJob),
+      label: t("Check readiness"), icon: "refresh", kind: "secondary", size: "s",
+      onClick: () => runJob("/api/shaders/plan", {}, t("Readiness check"), planJob),
     });
     const readyCard = ui.card({ class: "sc-ready" },
       readyBanners, readyEmpty, planJob,
       statGrid("13rem", readyStat, leftStat, shadersStat, diskStat),
       identityBox);
-    el.append(ui.section({ title: "Готовность", actions: planBtn }, readyCard));
+    el.append(ui.section({ title: t("Readiness"), actions: planBtn }, readyCard));
 
     function renderReadiness() {
       const p = plan();
@@ -830,8 +832,8 @@ export default {
       readyStat.set({
         value: known(percent) ? fmt.num(percent, Number.isInteger(percent) ? 0 : 1) : null,
         hint: known(r.ready) && known(r.needed)
-          ? `${fmt.int(r.ready)} из ${fmt.int(r.needed)} конвейеров профиля «${profile || DASH}» игра загрузит по `
-            + "имени, без компиляции"
+          ? t`${fmt.int(r.ready)} of ${fmt.int(r.needed)} pipelines of the "${profile || DASH}" profile the game will load by `
+            + t("name, without compiling")
           : "",
         why: reason,
         tone: "gradient",
@@ -841,8 +843,8 @@ export default {
       const eta = estimateText();
       leftStat.set({
         value: known(todo) ? fmt.int(todo) : null,
-        unit: known(todo) ? fmt.plural(todo, "конвейер", "конвейера", "конвейеров") : "",
-        hint: known(todo) ? (todo === 0 ? "всё нужное профилю готово" : (eta || TEXT.noEta)) : "",
+        unit: known(todo) ? fmt.plural(todo, ...pl("pipeline|pipelines")) : "",
+        hint: known(todo) ? (todo === 0 ? t("everything the profile needs is ready") : (eta || TEXT.noEta)) : "",
         why: noCheck ? TEXT.noPlan : whyOf("plan", TEXT.noPlan),
         tone: known(todo) && todo > 0 ? "warn" : null,
       });
@@ -853,10 +855,10 @@ export default {
       shadersStat.set({
         // «{cached} из {total}»: the total as the unit, so that it wraps under the number in a narrow tile.
         value: known(cached) && known(all) ? fmt.int(cached) : null,
-        unit: known(cached) && known(all) ? `из ${fmt.int(all)}` : "",
+        unit: known(cached) && known(all) ? t`of ${fmt.int(all)}` : "",
         hint: s ? [
-          known(s.failed) ? `не переводятся: ${fmt.int(s.failed)}` : null,
-          translating() && known(s.looked) ? `перевод идёт: просмотрено ${fmt.int(s.looked)}` : null,
+          known(s.failed) ? t`not translated: ${fmt.int(s.failed)}` : null,
+          translating() && known(s.looked) ? t`translation is running: ${fmt.int(s.looked)} looked through` : null,
         ].filter(Boolean).join(" · ") : "",
         why: whyOf("shaders", TEXT.noShaders),
       });
@@ -877,7 +879,7 @@ export default {
         }));
       }
       planBtn.setDisabled(Boolean(blocked("check")));
-      planBtn.title = blocked("check") || "Посчитать готовность по файлам кэша: без компиляции, игра не запускается.";
+      planBtn.title = blocked("check") || t("Work out readiness from the cache files: no compiling, the game is not launched.");
 
       renderReadyBanners();
       renderIdentity();
@@ -893,7 +895,7 @@ export default {
       }
       const jobs = first(estimate.jobs);
       const basis = BASIS_WORDS[estimate.basis];
-      return `≈ ${fmt.duration(seconds)}${known(jobs) ? ` при ${fmt.count(jobs, "процессе", "процессах", "процессах")}`
+      return `≈ ${fmt.duration(seconds)}${known(jobs) ? t` with ${fmt.count(jobs, ...pl("process|processes"))}`
         : ""}${basis ? ` (${basis})` : ""}`;
     }
 
@@ -906,10 +908,10 @@ export default {
       const r = readiness();
       if (driverChanged) {
         readyBanners.append(ui.banner({
-          kind: "warn", title: "Драйвер сменился",
-          text: `Драйвер сменился (${oldDriver} → ${newDriver}). Конвейеры прежнего драйвера этому не подходят и `
-            + `соберутся заново${known(r.needed) ? ` (≈ ${fmt.int(r.needed)})` : ""}. Переведённые шейдеры остаются; `
-            + "прежняя библиотека сохранена на случай отката драйвера.",
+          kind: "warn", title: t("Driver changed"),
+          text: t`The driver changed (${oldDriver} → ${newDriver}). Pipelines of the previous driver do not fit this one and `
+            + t`will be rebuilt${known(r.needed) ? ` (≈ ${fmt.int(r.needed)})` : ""}. Translated shaders remain; `
+            + t("the previous library is kept in case the driver is rolled back."),
         }));
       }
       const rest = stale.filter((word) => !(driverChanged && word === "driver"));
@@ -917,12 +919,12 @@ export default {
         const checkWhy = blocked("check");
         readyBanners.append(ui.banner({
           kind: "warn",
-          text: `Проверка была при ${fmt.list(rest.map((word) => STALE_WORDS[word]))}: числа ниже могут быть `
-            + "неточными.",
+          text: t`The check was made with ${fmt.list(rest.map((word) => STALE_WORDS[word]))}: the numbers below may be `
+            + t("inaccurate."),
           actions: ui.button({
-            label: "Проверить", icon: "refresh", size: "s", kind: "secondary", disabled: Boolean(checkWhy),
+            label: t("Check"), icon: "refresh", size: "s", kind: "secondary", disabled: Boolean(checkWhy),
             title: checkWhy || undefined,
-            onClick: () => runJob("/api/shaders/plan", {}, "Проверка готовности", planJob),
+            onClick: () => runJob("/api/shaders/plan", {}, t("Readiness check"), planJob),
           }),
         }));
       }
@@ -959,22 +961,22 @@ export default {
       const placesId = first(then.places_id, planIdentity.places_id) ?? words(then.places_id, planIdentity.places_id);
       const placesLen = first(then.places_len, planIdentity.places_len);
       const checked = readiness().checked;
-      const exeText = (e) => (e ? [known(e.mtime) ? `от ${fmt.date(e.mtime)}` : null,
+      const exeText = (e) => (e ? [known(e.mtime) ? t`from ${fmt.date(e.mtime)}` : null,
         known(e.size) ? fmt.bytes(e.size) : null].filter(Boolean).join(", ") : null);
       const differs = (a, b) => a && b && a !== b;
       identityBox.replaceChildren(ui.kv([
-        ["Видеокарта", gpuNow()],
-        ["Драйвер", driver, differs(driver, oldDriver) ? `проверка была при ${oldDriver}` : null],
-        ["Профиль", profileNow, differs(profileNow, profileThen) ? `проверка была для ${profileThen}` : null],
-        ["Переводчик", t16 ? h("span", { class: "mono" }, t16) : null, t16 ? "отпечаток перевода" : null],
-        ["Сборка рантайма", exeText(exe) || exeText(exeThen),
+        [t("Graphics card"), gpuNow()],
+        [t("Driver"), driver, differs(driver, oldDriver) ? t`the check was made with ${oldDriver}` : null],
+        [t("Profile"), profileNow, differs(profileNow, profileThen) ? t`the check was made for ${profileThen}` : null],
+        [t("Translator"), t16 ? h("span", { class: "mono" }, t16) : null, t16 ? t("translation fingerprint") : null],
+        [t("Runtime build"), exeText(exe) || exeText(exeThen),
           exe && exeThen && (exe.mtime !== exeThen.mtime || exe.size !== exeThen.size)
-            ? `проверка была при сборке ${exeText(exeThen)}` : (!exe && exeThen ? "по проверке" : null)],
-        ["Статические сэмплеры", placesId !== null && placesId !== undefined
-          ? `список ${placesId}${known(placesLen) ? `, ${fmt.count(placesLen, "запись", "записи", "записей")}` : ""}`
+            ? t`the check was made with build ${exeText(exeThen)}` : (!exe && exeThen ? t("by the check") : null)],
+        [t("Static samplers"), placesId !== null && placesId !== undefined
+          ? t`list ${placesId}${known(placesLen) ? `, ${fmt.count(placesLen, ...pl("record|records"))}` : ""}`
           : null],
-        ["Проверено", known(checked) ? `${fmt.date(checked)} (${fmt.ago(checked)})` : null,
-          p && SET_WORDS[p.set] ? `набор: ${SET_WORDS[p.set]}` : null],
+        [t("Checked"), known(checked) ? `${fmt.date(checked)} (${fmt.ago(checked)})` : null,
+          p && SET_WORDS[p.set] ? t`set: ${SET_WORDS[p.set]}` : null],
       ]));
     }
 
@@ -1002,12 +1004,12 @@ export default {
         }
         return old;
       };
-      const translations = part(bytesOf(sizes.translations), "translations", "переводы", "translations");
-      const library = part(bytesOf(sizes.library), "library", "библиотека", "library");
+      const translations = part(bytesOf(sizes.translations), "translations", t("translations"), "translations");
+      const library = part(bytesOf(sizes.library), "library", t("library"), "library");
       const partBytes = part(total(bytesOf(parts.this_driver), bytesOf(parts.other_drivers), bytesOf(sizes.parts)),
-        "parts", "части", "parts");
-      const session = part(bytesOf(sizes.session_parts), "session_parts", "сессионные части", "session_parts");
-      const lists = part(bytesOf(sizes.lists), "lists", "записи запусков", "lists", "book_shaders", "book_pipelines");
+        "parts", t("parts"), "parts");
+      const session = part(bytesOf(sizes.session_parts), "session_parts", t("session parts"), "session_parts");
+      const lists = part(bytesOf(sizes.lists), "lists", t("launch records"), "lists", "book_shaders", "book_pipelines");
       const sum = first(sizes.total_bytes, total(translations, library, partBytes, session, lists));
       return { total: sum, translations, library, parts: partBytes, session, lists, fromCheck };
     }
@@ -1016,60 +1018,60 @@ export default {
      *  says so on itself, or once at the end when every part listed is. */
     function diskHint(sizes) {
       const items = [
-        ["переводы", sizes.translations], ["библиотека", sizes.library], ["части", sizes.parts],
-        ["сессионные части", sizes.session], ["записи запусков", sizes.lists],
+        [t("translations"), sizes.translations], [t("library"), sizes.library], [t("parts"), sizes.parts],
+        [t("session parts"), sizes.session], [t("launch records"), sizes.lists],
       ].filter(([, bytes]) => known(bytes));
       const old = (label) => sizes.fromCheck.includes(label);
       const allOld = items.length > 0 && items.every(([label]) => old(label));
       const list = items.map(([label, bytes]) => `${label} ${fmt.bytes(bytes)}`
         + (!allOld && old(label) ? ` (${checkWords()})` : "")).join(" · ");
-      return [list ? `${list}${allOld ? ` — ${checkWords()}` : ""}` : null, "кэш драйвера NVIDIA не входит"]
+      return [list ? `${list}${allOld ? ` — ${checkWords()}` : ""}` : null, t("the NVIDIA driver cache is not included")]
         .filter(Boolean).join("; ");
     }
 
     /** «по проверке целостности от 01.12.2026 10:00» for what is taken from it. */
     function checkWords() {
       const at = first(o(check()).at);
-      return `по проверке целостности${known(at) ? ` от ${fmt.date(at)}` : ""}`;
+      return t`by the integrity check${known(at) ? t` from ${fmt.date(at)}` : ""}`;
     }
 
     // ---------------------------------------------------------------- 2. По видам
 
     const kindTable = ui.table({
-      caption: "Конвейеры по видам",
+      caption: t("Pipelines by kind"),
       dense: true,
       columns: [
-        { key: "label", label: "Вид", render: (r) => h("span", { class: r.sub ? "sc-sub" : null }, r.label) },
-        { key: "recorded", label: "Записано", align: "right", render: (r) => intOrNull(r.recorded) },
-        { key: "needed", label: "Нужно профилю", align: "right", render: (r) => intOrNull(r.needed) },
-        { key: "ready", label: "Готово", align: "right", render: (r) => intOrNull(r.ready) },
-        { key: "todo", label: "Осталось", align: "right", render: (r) => intOrNull(r.todo) },
-        { key: "not", label: "Не собираются", render: notBuilt },
-        { key: "time", label: "≈ время", align: "right", nowrap: true,
+        { key: "label", label: t("View"), render: (r) => h("span", { class: r.sub ? "sc-sub" : null }, r.label) },
+        { key: "recorded", label: t("Recorded"), align: "right", render: (r) => intOrNull(r.recorded) },
+        { key: "needed", label: t("Needed by the profile"), align: "right", render: (r) => intOrNull(r.needed) },
+        { key: "ready", label: t("Ready"), align: "right", render: (r) => intOrNull(r.ready) },
+        { key: "todo", label: t("Left"), align: "right", render: (r) => intOrNull(r.todo) },
+        { key: "not", label: t("Not built"), render: notBuilt },
+        { key: "time", label: t("≈ time"), align: "right", nowrap: true,
           render: (r) => (known(r.seconds) ? `≈ ${fmt.duration(r.seconds)}` : null) },
       ],
       rows: [],
     });
     const kindNote = h("p", { class: "sc-note muted" });
     const stageTable = ui.table({
-      caption: "Перевод шейдеров по стадиям",
+      caption: t("Shader translation by stage"),
       dense: true,
       columns: [
-        { key: "label", label: "Стадия" },
-        { key: "found", label: "Найдено в архиве игры", align: "right", render: (r) => intOrNull(r.found) },
-        { key: "cached", label: "В кэше", align: "right", render: (r) => intOrNull(r.cached) },
-        { key: "failed", label: "Не переводятся", align: "right", render: (r) => intOrNull(r.failed) },
+        { key: "label", label: t("Stage") },
+        { key: "found", label: t("Found in the game archive"), align: "right", render: (r) => intOrNull(r.found) },
+        { key: "cached", label: t("In cache"), align: "right", render: (r) => intOrNull(r.cached) },
+        { key: "failed", label: t("Not translated"), align: "right", render: (r) => intOrNull(r.failed) },
       ],
       rows: [],
     });
     const stageNote = h("p", { class: "sc-note muted" });
     const unavailableBox = h("div", { class: "sc-unavailable" });
-    el.append(ui.section({ title: "По видам" },
-      ui.card({ title: "Конвейеры (PSO)", icon: "layers",
-        subtitle: "Записано — сколько таких конвейеров игра создавала в прошлых запусках; готово — сколько из нужных "
-          + "профилю рантайм загрузит по имени." }, kindNote, kindTable),
-      ui.card({ title: "Перевод шейдеров", icon: "code" }, stageNote, stageTable),
-      ui.card({ title: "Что заранее готовить нельзя", icon: "lock" }, unavailableBox)));
+    el.append(ui.section({ title: t("By kind") },
+      ui.card({ title: t("Pipelines (PSO)"), icon: "layers",
+        subtitle: t("Recorded is how many such pipelines the game created in previous launches; ready is how many of those the ")
+          + t("profile needs the runtime will load by name.") }, kindNote, kindTable),
+      ui.card({ title: t("Shader translation"), icon: "code" }, stageNote, stageTable),
+      ui.card({ title: t("What cannot be prepared in advance"), icon: "lock" }, unavailableBox)));
 
     function intOrNull(value) {
       return known(value) ? fmt.int(value) : null;
@@ -1081,8 +1083,8 @@ export default {
       if (sum === null) {
         return null;
       }
-      const parts = [[r.no_translation, "не переводится"], [r.refused, "драйвер отказал"],
-        [crashed, "компилятор упал или завис"], [r.unlisted, "новый статический сэмплер"]]
+      const parts = [[r.no_translation, t("not translated")], [r.refused, t("the driver refused")],
+        [crashed, t("the compiler crashed or hung")], [r.unlisted, t("new static sampler")]]
         .filter(([n]) => known(n) && n > 0);
       return h("span", { class: "sc-not" }, h("span", { class: "sc-not__n" }, fmt.int(sum)),
         parts.length ? h("span", { class: "sc-not__why" }, parts.map(([n, w]) => `${w} ${fmt.int(n)}`).join("; "))
@@ -1099,14 +1101,14 @@ export default {
       kindTable.setRows(kindRows);
       const notes = [];
       if (!p) {
-        notes.push(`Чисел нет: ${whyOf("plan", TEXT.noPlan)}.`);
+        notes.push(t`No numbers: ${whyOf("plan", TEXT.noPlan)}.`);
       } else {
         if (!obj(p.derived)) {
-          notes.push("Производные конвейеры рантайм пока не записывает: строка заполнится с его обновлением.");
+          notes.push(t("The runtime does not record derived pipelines yet: the row will fill in with its update."));
         }
         if (!kindRows.some((r) => known(r.seconds))) {
-          notes.push(`Время по видам рантайм не считает${estimateText()
-            ? ": общая оценка — в «Осталось собрать»" : ""}.`);
+          notes.push(t`The runtime does not count time by kind${estimateText()
+            ? t(": the overall estimate is in \"Left to build\"") : ""}.`);
         }
       }
       kindNote.textContent = notes.join(" ");
@@ -1118,23 +1120,23 @@ export default {
         const r = o(byStage[row.id]);
         return { label: row.label, found: first(r.found), cached: total(r.hits, r.translated), failed: first(r.failed) };
       }));
-      stageNote.textContent = !s ? `Чисел нет: ${whyOf("shaders", TEXT.noShaders)}.`
-        : (!obj(s.by_stage) ? "Этот отчёт рантайма не делит шейдеры по стадиям." : "");
+      stageNote.textContent = !s ? t`No numbers: ${whyOf("shaders", TEXT.noShaders)}.`
+        : (!obj(s.by_stage) ? t("This runtime report does not split shaders by stage.") : "");
       stageNote.hidden = !stageNote.textContent;
 
       const sums = planTotals();
       const recorded = sums ? sums.recorded : null;
       const unsupported = known(p && p.unsupported_stages) ? p.unsupported_stages
         : (obj(p && p.unsupported_stages) ? total(...Object.values(p.unsupported_stages)) : null);
-      let stagesReason = "переводчик эти стадии не переводит; ";
+      let stagesReason = t("the translator does not translate these stages; ");
       if (known(recorded) && known(unsupported)) {
         stagesReason += unsupported === 0
-          ? `в записанных запусках таких конвейеров нет (0 из ${fmt.int(recorded)}).`
-          : `в записанных запусках таких конвейеров ${fmt.int(unsupported)} из ${fmt.int(recorded)}, они не собираются.`;
+          ? t`the recorded launches have no such pipelines (0 of ${fmt.int(recorded)}).`
+          : t`the recorded launches have ${fmt.int(unsupported)} of ${fmt.int(recorded)} such pipelines, they are not built.`;
       } else if (known(recorded)) {
-        stagesReason += `сколько их среди ${fmt.int(recorded)} записанных конвейеров, этот отчёт рантайма не говорит.`;
+        stagesReason += t`this runtime report does not say how many of them are among the ${fmt.int(recorded)} recorded pipelines.`;
       } else {
-        stagesReason += "сколько таких конвейеров записано, покажет проверка готовности.";
+        stagesReason += t("the readiness check will show how many such pipelines are recorded.");
       }
       unavailableBox.replaceChildren(...UNAVAILABLE.map((item) => h("div", { class: "sc-unavailable__item" },
         h("div", { class: "sc-unavailable__title" }, item.title),
@@ -1148,7 +1150,7 @@ export default {
     const modeOptions = [{ value: "precompile", label: MODES.precompile.label },
       { value: "full", label: MODES.full.label }];
     const modePick = ui.segmented({
-      ariaLabel: "Режим подготовки", value: choice.mode, block: true, options: modeOptions,
+      ariaLabel: t("Preparation mode"), value: choice.mode, block: true, options: modeOptions,
       onChange: (value) => {
         choice.mode = value;
         renderModeHint();
@@ -1158,11 +1160,11 @@ export default {
     const rtToggle = ui.toggle({ checked: choice.rt, onChange: (on) => {
       choice.rt = on;
     } });
-    const rtField = ui.field({ label: "Также подготовить профиль с трассировкой лучей", hint: TEXT.rtHint,
+    const rtField = ui.field({ label: t("Also prepare the profile with ray tracing"), hint: TEXT.rtHint,
       control: rtToggle });
     const prepWhy = h("p", { class: "sc-line muted", hidden: true });
     const jobsSlider = ui.slider({
-      min: JOBS_MIN, max: JOBS_MAX, step: 1, value: 4, ariaLabel: "Процессов сборки",
+      min: JOBS_MIN, max: JOBS_MAX, step: 1, value: 4, ariaLabel: t("Build processes"),
       format: (v) => fmt.int(v),
       onChange: async (value) => {
         choice.jobs = value;
@@ -1173,19 +1175,19 @@ export default {
         }
       },
     });
-    const untilPick = ui.select({ options: UNTIL, value: choice.until, ariaLabel: "Ограничить временем",
+    const untilPick = ui.select({ options: UNTIL, value: choice.until, ariaLabel: t("Limit by time"),
       onChange: (value) => {
         choice.until = value;
       } });
     const prepBanners = h("div", { class: "sc-banners" });
-    const shaderBar = ui.progress({ label: "Перевод шейдеров", size: "l" });
+    const shaderBar = ui.progress({ label: t("Shader translation"), size: "l" });
     const shaderLine = h("p", { class: "sc-line muted" });
-    const pipeBar = ui.progress({ label: "Сборка конвейеров", size: "l" });
+    const pipeBar = ui.progress({ label: t("Pipeline build"), size: "l" });
     const pipeLine = h("p", { class: "sc-line muted" });
     const procLine = h("p", { class: "sc-line" });
-    const pauseBtn = ui.button({ label: "Пауза", icon: "pause", onClick: () => control("pause") });
-    const resumeBtn = ui.button({ label: "Продолжить", icon: "play", onClick: () => control("resume") });
-    const stopBtn = ui.button({ label: "Остановить", icon: "stop", kind: "danger", onClick: stopPrepare });
+    const pauseBtn = ui.button({ label: t("Pause"), icon: "pause", onClick: () => control("pause") });
+    const resumeBtn = ui.button({ label: t("Resume"), icon: "play", onClick: () => control("resume") });
+    const stopBtn = ui.button({ label: t("Stop"), icon: "stop", kind: "danger", onClick: stopPrepare });
     // Why the buttons below are off: said in words, since a disabled button's title reaches neither the keyboard
     // nor a screen reader.
     const controlsWhy = h("p", { class: "sc-line muted", hidden: true });
@@ -1199,11 +1201,11 @@ export default {
       prepWhy,
       modePick, modeOff, modeHint,
       rtField,
-      ui.field({ label: "Процессов сборки", hint: TEXT.jobsHint, control: jobsSlider }),
-      ui.field({ label: "Ограничить временем", hint: "Когда время выйдет, процессы дособерут текущие конвейеры и "
-        + "запишут их; остальное соберёт следующая подготовка.", control: untilPick }),
+      ui.field({ label: t("Build processes"), hint: TEXT.jobsHint, control: jobsSlider }),
+      ui.field({ label: t("Limit by time"), hint: t("When the time runs out, the processes finish the current pipelines and ")
+        + t("write them; the next preparation builds the rest."), control: untilPick }),
       prepBanners, progressBox);
-    el.append(ui.section({ title: "Подготовка" }, prepCard));
+    el.append(ui.section({ title: t("Preparation") }, prepCard));
 
     /** The options the backend cannot run now (full, the ray-traced pass): off, with the reason in words. */
     function renderOptions() {
@@ -1223,7 +1225,7 @@ export default {
         choice.mode = "precompile";
       }
       modePick.setValue(choice.mode);
-      modeOff.replaceChildren(...(fullWhy ? [ui.unavailable(fullWhy, { title: `${MODES.full.label}: недоступно` })]
+      modeOff.replaceChildren(...(fullWhy ? [ui.unavailable(fullWhy, { title: t`${MODES.full.label}: not available` })]
         : []));
       modeOff.hidden = !fullWhy;
 
@@ -1234,7 +1236,7 @@ export default {
       }
       rtToggle.setDisabled(Boolean(rtWhy));
       rtField.setDisabled(Boolean(rtWhy));
-      rtField.setNote(rtWhy ? { text: `Недоступно: ${rtWhy}`, tone: "warn", icon: "lock" } : null);
+      rtField.setNote(rtWhy ? { text: t`Not available: ${rtWhy}`, tone: "warn", icon: "lock" } : null);
     }
 
     function renderModeHint() {
@@ -1256,21 +1258,21 @@ export default {
       const dxBytes = first(full.bytes_dxcache, known(todo) && known(perDx) ? todo * perDx : null);
       const drive = driveOf(o(ov().resources).dxcache_disk);
       if (known(n) && known(seconds) && known(cacheBytes) && known(dxBytes)) {
-        modeHint.textContent = `Сначала проверка кэша, затем все записанные конвейеры: ${fmt.int(n)} `
-          + `(≈ ${fmt.duration(seconds)}, ≈ ${fmt.bytes(cacheBytes)} на диске кэша и до ≈ ${fmt.bytes(dxBytes)} в кэше `
-          + `драйвера${drive ? ` на диске ${drive}` : ""}). Можно ограничить временем.`;
+        modeHint.textContent = t`First the cache check, then all recorded pipelines: ${fmt.int(n)} `
+          + t`(≈ ${fmt.duration(seconds)}, ≈ ${fmt.bytes(cacheBytes)} on the cache drive and up to ≈ ${fmt.bytes(dxBytes)} in the driver `
+          + t`cache${drive ? t` on drive ${drive}` : ""}). It can be limited by time.`;
       } else if (known(n)) {
         const shown = [
           known(seconds) ? `≈ ${fmt.duration(seconds)}` : null,
-          known(cacheBytes) ? `≈ ${fmt.bytes(cacheBytes)} на диске кэша` : null,
-          known(dxBytes) ? `до ≈ ${fmt.bytes(dxBytes)} в кэше драйвера${drive ? ` на диске ${drive}` : ""}` : null,
+          known(cacheBytes) ? t`≈ ${fmt.bytes(cacheBytes)} on the cache drive` : null,
+          known(dxBytes) ? t`up to ≈ ${fmt.bytes(dxBytes)} in the driver cache${drive ? t` on drive ${drive}` : ""}` : null,
         ].filter(Boolean);
-        modeHint.textContent = `Сначала проверка кэша, затем все записанные конвейеры: ${fmt.int(n)}`
-          + `${shown.length ? ` (${shown.join(", ")})` : ""}. ${fullEstimateWhy(p, known(seconds),
-            known(cacheBytes), known(dxBytes))}Можно ограничить временем.`;
+        modeHint.textContent = t`First the cache check, then all recorded pipelines: ${fmt.int(n)}`
+          + t`${shown.length ? ` (${shown.join(", ")})` : ""}. ${fullEstimateWhy(p, known(seconds),
+            known(cacheBytes), known(dxBytes))}It can be limited by time.`;
       } else {
-        modeHint.textContent = "Сначала проверка кэша, затем все записанные конвейеры. Сколько их и сколько это займёт, "
-          + "покажет проверка готовности. Можно ограничить временем.";
+        modeHint.textContent = t("First the cache check, then all recorded pipelines. How many there are and how long it takes, ")
+          + t("the readiness check will show. It can be limited by time.");
       }
     }
 
@@ -1280,27 +1282,27 @@ export default {
     function fullEstimateWhy(p, haveTime, haveCache, haveDriver) {
       // Only what is really missing is named, so the sentence never contradicts a size printed just before it.
       const missing = [];
-      if (!haveTime) missing.push("времени");
-      if (!haveCache && !haveDriver) missing.push("места на диске");
-      else if (!haveCache) missing.push("места на диске кэша");
-      else if (!haveDriver) missing.push("места в кэше драйвера");
+      if (!haveTime) missing.push(t("time"));
+      if (!haveCache && !haveDriver) missing.push(t("disk space"));
+      else if (!haveCache) missing.push(t("space on the cache drive"));
+      else if (!haveDriver) missing.push(t("space in the driver cache"));
       if (!missing.length) {
         return "";
       }
-      const what = missing.join(" и ");
+      const what = missing.join(t(" and "));
       const own = data.ovError ? null : words(o(ov().why_of).full);
       if (own) {
-        return `Оценки ${what} для полной подготовки нет: ${own.replace(/[.\s]+$/, "")}.`;
+        return t`There is no ${what} estimate for full preparation: ${own.replace(/[.\s]+$/, "")}.`;
       }
       const estimate = obj(p && p.estimate);
       if (!estimate || estimate.basis === "none" || !estimate.basis || !known(first(estimate.seconds))) {
-        return `Сколько это займёт ${what}, станет ясно после первой сборки на этом драйвере.`;
+        return t`How much ${what} it takes will become clear after the first build on this driver.`;
       }
       if (p.set !== "full") {
-        return `Оценку ${what} для полной подготовки рантайм пока не даёт: последняя проверка готовности считала `
-          + (SET_WORDS[p.set] ? `набор «${SET_WORDS[p.set]}».` : "другой набор.");
+        return t`The runtime does not give a ${what} estimate for full preparation yet: the last readiness check counted `
+          + (SET_WORDS[p.set] ? t`the "${SET_WORDS[p.set]}" set.` : t("a different set."));
       }
-      return `Оценку ${what} рантайм пока не даёт: в проверке готовности её нет.`;
+      return t`The runtime does not give a ${what} estimate yet: it is not in the readiness check.`;
     }
 
     function warmDone(w) {
@@ -1331,19 +1333,19 @@ export default {
         const all = first(s.total);
         const part = share(done, all);
         shaderBar.set({
-          label: "Перевод шейдеров",
+          label: t("Shader translation"),
           value: s.state === "done" ? 1 : part,
-          text: known(done) && known(all) ? `${fmt.int(done)} из ${fmt.int(all)} (${fmt.share(part)})`
-            : (s.state === "done" ? "готово" : ""),
+          text: known(done) && known(all) ? t`${fmt.int(done)} of ${fmt.int(all)} (${fmt.share(part)})`
+            : (s.state === "done" ? t("done") : ""),
           tone: s.state === "failed" ? "bad" : (s.state === "done" ? "ok" : null),
         });
         shaderLine.textContent = sActive ? [
-          known(s.rate_per_s) ? `${fmt.num(s.rate_per_s, s.rate_per_s < 10 ? 1 : 0)} шейд./с` : null,
-          known(s.left_s) ? `осталось ≈ ${fmt.duration(s.left_s)}` : null,
+          known(s.rate_per_s) ? t`${fmt.num(s.rate_per_s, s.rate_per_s < 10 ? 1 : 0)} shaders/s` : null,
+          known(s.left_s) ? t`≈ ${fmt.duration(s.left_s)} left` : null,
         ].filter(Boolean).join(" · ") : "";
       } else {
-        shaderBar.set({ label: "Перевод шейдеров", value: null, text: active ? "ждёт отчёта рантайма" : "", tone: null });
-        shaderLine.textContent = active ? `Отчёта о переводе нет: ${whyOf("shaders", TEXT.noShaders)}.` : "";
+        shaderBar.set({ label: t("Shader translation"), value: null, text: active ? t("waiting for the runtime's report") : "", tone: null });
+        shaderLine.textContent = active ? t`No translation report: ${whyOf("shaders", TEXT.noShaders)}.` : "";
       }
       shaderLine.hidden = !shaderLine.textContent;
 
@@ -1354,21 +1356,21 @@ export default {
       const part = share(done, all);
       if (w && (wActive || active)) {
         pipeBar.set({
-          label: "Сборка конвейеров",
+          label: t("Pipeline build"),
           value: part,
-          text: known(done) && known(all) ? `${fmt.int(done)} из ${fmt.int(all)} (${fmt.share(part)})`
-            : (ww.state === "planning" ? "расчёт плана" : ""),
+          text: known(done) && known(all) ? t`${fmt.int(done)} of ${fmt.int(all)} (${fmt.share(part)})`
+            : (ww.state === "planning" ? t("working out the plan") : ""),
           tone: ww.state === "paused" || ww.state === "pausing" ? "warn" : null,
         });
         const basis = BASIS_WORDS[ww.left_basis];
         pipeLine.textContent = wActive ? [
-          known(ww.rate_30s) ? `${fmt.num(ww.rate_30s, ww.rate_30s < 10 ? 1 : 0)} конв./с за 30 с` : null,
-          known(ww.rate_session) ? `в среднем ${fmt.num(ww.rate_session, ww.rate_session < 10 ? 1 : 0)}` : null,
+          known(ww.rate_30s) ? t`${fmt.num(ww.rate_30s, ww.rate_30s < 10 ? 1 : 0)} pipelines/s over 30 s` : null,
+          known(ww.rate_session) ? t`${fmt.num(ww.rate_session, ww.rate_session < 10 ? 1 : 0)} on average` : null,
           known(ww.left_s) && ww.left_basis !== "none"
-            ? `осталось ≈ ${fmt.duration(ww.left_s)}${basis ? ` (${basis})` : ""}` : TEXT.noEta,
+            ? t`≈ ${fmt.duration(ww.left_s)} left${basis ? ` (${basis})` : ""}` : TEXT.noEta,
         ].filter(Boolean).join(" · ") : "";
       } else {
-        pipeBar.set({ label: "Сборка конвейеров", value: null, text: active ? "ещё не началась" : "", tone: null });
+        pipeBar.set({ label: t("Pipeline build"), value: null, text: active ? t("not started yet") : "", tone: null });
         pipeLine.textContent = "";
       }
       pipeLine.hidden = !pipeLine.textContent;
@@ -1381,31 +1383,31 @@ export default {
       let fewer = null;
       if (known(allowed) && known(most) && allowed < most) {
         if (proc.limited_by === "commit") {
-          fewer = `мало памяти для выделения${known(ww.commit_left_mb) ? ` (свободно ${fmt.gb(ww.commit_left_mb, 1)})`
+          fewer = t`little memory to commit${known(ww.commit_left_mb) ? t` (${fmt.gb(ww.commit_left_mb, 1)} free)`
             : ""}`;
         } else {
           fewer = words(o(data.governor).why, o(ov().governor).why) || (proc.limited_by === "control"
-            ? "так задал лаунчер" : null);
+            ? t("set so by the launcher") : null);
         }
       }
       procLine.textContent = wActive && known(running)
-        ? `Процессов: ${fmt.int(running)}${known(most) ? ` из ${fmt.int(most)}` : ""}${fewer ? ` — меньше: ${fewer}` : ""}`
+        ? t`Processes: ${fmt.int(running)}${known(most) ? t` of ${fmt.int(most)}` : ""}${fewer ? t` — fewer: ${fewer}` : ""}`
         : "";
       procLine.hidden = !procLine.textContent;
 
       // The buttons.
       const paused = ww.state === "paused" || ww.state === "pausing";
       const canControl = now.preparing;
-      const controlWhy = canControl ? null : "Подготовка запущена не из этого лаунчера: управлять ей отсюда нельзя.";
+      const controlWhy = canControl ? null : t("The preparation was not started from this launcher: it cannot be managed from here.");
       // A play start can skip only its pipeline stage (the warm drains, the script goes on to the game).
       const stopWhy = controlWhy || (now.kind === "play" && now.stage !== "pipelines"
-        ? "Перевод шейдеров пропустить нельзя: кнопка заработает на сборке конвейеров." : null);
+        ? t("Shader translation cannot be skipped: the button will work during the pipeline build.") : null);
       const cancelling = ww.state === "cancelling" && wActive;
-      const cancellingWhy = cancelling ? "Подготовка останавливается: процессы дособирают текущие конвейеры и "
-        + "записывают свои части." : null;
+      const cancellingWhy = cancelling ? t("The preparation is stopping: the processes finish the current pipelines and ")
+        + t("write their parts.") : null;
       // The pause is a drain of the pipeline build; the translation has none (it is stopped instead).
       const pauseWhy = controlWhy || cancellingWhy || (wActive ? null
-        : (sActive ? TEXT.translating : "Пауза ставится во время сборки конвейеров."));
+        : (sActive ? TEXT.translating : t("Pause is available during the pipeline build.")));
       pauseBtn.hidden = paused;
       resumeBtn.hidden = !paused;
       pauseBtn.setDisabled(Boolean(pauseWhy));
@@ -1414,7 +1416,7 @@ export default {
       resumeBtn.title = controlWhy || "";
       stopBtn.setDisabled(Boolean(stopWhy || cancellingWhy));
       stopBtn.title = stopWhy || cancellingWhy || "";
-      stopBtn.setLabel(now.kind === "play" ? "Пропустить остаток" : "Остановить");
+      stopBtn.setLabel(now.kind === "play" ? t("Skip the rest") : t("Stop"));
       // In words under the buttons: the reasons not said by a banner already (the translation's is, below).
       const said = [];
       if (controlWhy || cancellingWhy) {
@@ -1436,11 +1438,11 @@ export default {
         startNotes = null;
       }
       if (startNotes) {
-        prepBanners.append(ui.banner({ kind: "warn", title: "Подготовка идёт не так, как выбрано",
+        prepBanners.append(ui.banner({ kind: "warn", title: t("The preparation is not running as chosen"),
           text: startNotes.notes.join(" ") }));
       }
       if (active && paused) {
-        prepBanners.append(ui.banner({ kind: "info", title: "Пауза", text: TEXT.pause }));
+        prepBanners.append(ui.banner({ kind: "info", title: t("Pause"), text: TEXT.pause }));
       } else if (active && sActive && !wActive) {
         prepBanners.append(ui.banner({ kind: "info", text: TEXT.translating }));
       }
@@ -1482,15 +1484,15 @@ export default {
       const warmOfSession = sessionOwns(ww, session);
       if ((ww.state === "done" || ww.state === "done-budget") && warmOfSession !== false) {
         const parts = [
-          `собрано ${fmt.int(first(done.made))}`,
-          `не собираются ${fmt.int(first(done.refused))}`,
-          `компилятор упал или завис на ${fmt.int(crashed)} (повторятся один раз после смены драйвера или переводчика)`,
+          t`built ${fmt.int(first(done.made))}`,
+          t`not built ${fmt.int(first(done.refused))}`,
+          t`the compiler crashed or hung on ${fmt.int(crashed)} (they are retried once after a driver or translator change)`,
         ];
         if (known(ww.elapsed_s)) {
           parts.push(fmt.duration(ww.elapsed_s));
         }
-        const head = ww.state === "done-budget" ? "Отведённое время вышло: " : "Готово: ";
-        const tail = ww.state === "done-budget" ? " Остальное соберёт следующая подготовка." : "";
+        const head = ww.state === "done-budget" ? t("The allotted time ran out: ") : t("Done: ");
+        const tail = ww.state === "done-budget" ? t(" The next preparation will build the rest.") : "";
         return ui.banner({ kind: ww.state === "done" ? "ok" : "info", text: `${head}${parts.join(", ")}.${tail}` });
       }
       // The last preparation finished, but warm.json does not say so as its own: its end from the session alone.
@@ -1518,17 +1520,17 @@ export default {
       const at = known(when) ? ` ${fmt.date(when)}` : "";
       let text;
       if (known(sDone) && known(sTotal)) {
-        text = `Подготовка прервана${at}: ${fmt.int(sDone)} из ${fmt.int(sTotal)}. Продолжить — собранное не повторится.`;
+        text = t`Preparation interrupted${at}: ${fmt.int(sDone)} of ${fmt.int(sTotal)}. Continue — what is built will not be repeated.`;
       } else if (interrupted && warmOfSession !== true && stoppedInTranslation(s)) {
-        text = `Подготовка прервана${at} во время перевода шейдеров: сборка конвейеров не начиналась. Продолжить — `
-          + "переведённое не повторится.";
+        text = t`Preparation interrupted${at} while translating shaders: the pipeline build had not started. Continue — `
+          + t("what is translated will not be repeated.");
       } else {
-        text = `Подготовка прервана${at}: сколько собрано, рантайм не записал. Продолжить — собранное не повторится.`;
+        text = t`Preparation interrupted${at}: the runtime did not record how much was built. Continue — what is built will not be repeated.`;
       }
       const why = blocked("prepare");
       return ui.banner({
         kind: "warn", text,
-        actions: ui.button({ label: "Продолжить", icon: "play", size: "s", kind: "secondary", disabled: Boolean(why),
+        actions: ui.button({ label: t("Resume"), icon: "play", size: "s", kind: "secondary", disabled: Boolean(why),
           title: why || undefined, onClick: () => startPrepare(mode, true) }),
       });
     }
@@ -1540,26 +1542,26 @@ export default {
       const budget = s.ended_how === "done-budget";
       const when = first(s.ended, s.updated);
       const at = known(when) ? ` ${fmt.date(when)}` : "";
-      const tail = budget ? " Остальное соберёт следующая подготовка." : "";
+      const tail = budget ? t(" The next preparation will build the rest.") : "";
       const made = first(d.made);
       const refused = first(d.refused);
       let text;
       if (known(made) || known(refused)) {
         const parts = [
-          `собрано ${fmt.int(made)}`,
-          `не собираются ${fmt.int(refused)}`,
-          `компилятор упал или завис на ${fmt.int(total(d.crashed, d.hung))} (повторятся один раз после смены `
-            + "драйвера или переводчика)",
+          t`built ${fmt.int(made)}`,
+          t`not built ${fmt.int(refused)}`,
+          t`the compiler crashed or hung on ${fmt.int(total(d.crashed, d.hung))} (they are retried once after a change of `
+            + t("driver or translator)"),
         ];
         if (known(s.started) && known(s.ended) && s.ended >= s.started) {
           parts.push(fmt.duration(s.ended - s.started));
         }
-        text = `${budget ? "Отведённое время вышло" : "Готово"}${at}: ${parts.join(", ")}.${tail}`;
+        text = `${budget ? t("The allotted time ran out") : t("Ready")}${at}: ${parts.join(", ")}.${tail}`;
       } else {
-        const whose = warmOfSession === false ? " — отчёт о сборке на диске остался от прежней подготовки"
-          : (warmOfSession === null ? " — по отчёту о сборке на диске не понять, к какой подготовке он относится" : "");
-        text = `${budget ? "Отведённое время вышло" : "Подготовка закончена"}${at}: сколько конвейеров собрано, `
-          + `рантайм не записал${whose}.${tail}`;
+        const whose = warmOfSession === false ? t(" — the build report on disk is left from an earlier preparation")
+          : (warmOfSession === null ? t(" — the build report on disk does not say which preparation it belongs to") : "");
+        text = t`${budget ? t("The allotted time ran out") : t("Preparation finished", 1)}${at}: how many pipelines were built, `
+          + t`the runtime did not record${whose}.${tail}`;
       }
       return ui.banner({ kind: budget ? "info" : "ok", text });
     }
@@ -1590,27 +1592,27 @@ export default {
       if (ww.state !== "failed" && ww.state !== "refused") {
         return null;
       }
-      const head = ww.state === "refused" ? "Рантайм не начал сборку" : "Сборка конвейеров не удалась";
+      const head = ww.state === "refused" ? t("The runtime did not start the build") : t("The pipeline build failed");
       return ui.banner({ kind: ww.state === "refused" ? "warn" : "bad", title: head,
-        text: words(ww.why) ? `Причина, как её назвал рантайм: ${ww.why}` : "Рантайм не назвал причину." });
+        text: words(ww.why) ? t`The reason, as the runtime put it: ${ww.why}` : t("The runtime gave no reason.") });
     }
 
     // ---------------------------------------------------------------- 4. Ресурсы ПК
 
-    const commitStat = ui.stat({ label: "Свободно для выделения (commit)", unit: "ГБ" });
-    const ramStat = ui.stat({ label: "ОЗУ свободно", unit: "ГБ" });
-    const vramStat = ui.stat({ label: "Видеопамять", unit: "ГБ" });
-    const gpuTempStat = ui.stat({ label: "Температура GPU", unit: "°C" });
-    const cpuStat = ui.stat({ label: "Загрузка CPU", unit: "%" });
-    const cacheDiskStat = ui.stat({ label: "Свободно на диске кэша", unit: "ГБ" });
-    const dxDiskStat = ui.stat({ label: "Свободно на диске кэша драйвера", unit: "ГБ" });
+    const commitStat = ui.stat({ label: t("Free to commit (commit)"), unit: t("GB") });
+    const ramStat = ui.stat({ label: t("RAM free"), unit: t("GB") });
+    const vramStat = ui.stat({ label: t("Video memory"), unit: t("GB") });
+    const gpuTempStat = ui.stat({ label: t("GPU temperature", 1), unit: "°C" });
+    const cpuStat = ui.stat({ label: t("CPU load"), unit: "%" });
+    const cacheDiskStat = ui.stat({ label: t("Free on the cache drive"), unit: t("GB") });
+    const dxDiskStat = ui.stat({ label: t("Free on the driver cache drive"), unit: t("GB") });
     const governorLine = h("p", { class: "sc-line", hidden: true });
-    el.append(ui.section({ title: "Ресурсы ПК" }, ui.card({ title: "Что смотрит подготовка", icon: "gauge" },
+    el.append(ui.section({ title: t("PC resources") }, ui.card({ title: t("What the preparation watches"), icon: "gauge" },
       statGrid("12rem", commitStat, ramStat, vramStat, gpuTempStat, cpuStat, cacheDiskStat,
         dxDiskStat),
       governorLine,
       h("p", { class: "sc-note muted" }, TEXT.rules),
-      ui.unavailable(TEXT.cpuTemp, { title: "Температура процессора: недоступно", icon: "thermometer" }))));
+      ui.unavailable(TEXT.cpuTemp, { title: t("CPU temperature: not available"), icon: "thermometer" }))));
 
     const gbNumber = (mb) => fmt.num(mb / 1024, 1);
 
@@ -1619,32 +1621,32 @@ export default {
         || obj(o(stateNow().hardware).latest));
       const s = o(sample);
       const why = o(s.why);
-      const absent = sample ? "нет данных" : TEXT.noSample;
+      const absent = sample ? t("no data") : TEXT.noSample;
       const commitFree = known(s.commit_limit_mb) && known(s.commit_used_mb) ? s.commit_limit_mb - s.commit_used_mb
         : null;
       commitStat.set({
         value: known(commitFree) ? gbNumber(commitFree) : null, why: why.ram || absent,
-        hint: known(s.commit_limit_mb) ? `из ${fmt.gb(s.commit_limit_mb)}` : "",
+        hint: known(s.commit_limit_mb) ? t`of ${fmt.gb(s.commit_limit_mb)}` : "",
         tone: known(commitFree) ? (commitFree < 2048 ? "bad" : (commitFree < 4096 ? "warn" : null)) : null,
       });
       const ramFree = known(s.ram_total_mb) && known(s.ram_used_mb) ? s.ram_total_mb - s.ram_used_mb : null;
       ramStat.set({
         value: known(ramFree) ? gbNumber(ramFree) : null, why: why.ram || absent,
-        hint: known(s.ram_total_mb) ? `из ${fmt.gb(s.ram_total_mb)}` : "",
+        hint: known(s.ram_total_mb) ? t`of ${fmt.gb(s.ram_total_mb)}` : "",
         tone: known(ramFree) && ramFree < 1536 ? "warn" : null,
       });
       vramStat.set({
         value: known(s.vram_used_mb) ? gbNumber(s.vram_used_mb) : null, why: why.vram_used_mb || absent,
-        hint: known(s.vram_total_mb) ? `занято из ${fmt.gb(s.vram_total_mb, 1)}` : "занято",
+        hint: known(s.vram_total_mb) ? t`used of ${fmt.gb(s.vram_total_mb, 1)}` : t("used"),
       });
       gpuTempStat.set({
         value: known(s.gpu_temp_c) ? fmt.num(s.gpu_temp_c, 0) : null, why: why.gpu_temp_c || absent,
-        hint: "пауза с 87 °C до 80 °C — порог лаунчера",
+        hint: t("pause from 87 °C to 80 °C — the launcher's threshold"),
         tone: known(s.gpu_temp_c) ? (s.gpu_temp_c >= 87 ? "bad" : (s.gpu_temp_c >= 80 ? "warn" : null)) : null,
       });
       cpuStat.set({
         value: known(s.cpu_percent) ? fmt.num(s.cpu_percent, 0) : null, why: why.cpu_percent || absent,
-        hint: known(s.cpu_busiest) ? `самое загруженное ядро ${fmt.num(s.cpu_busiest, 0)} %` : "",
+        hint: known(s.cpu_busiest) ? t`busiest core ${fmt.num(s.cpu_busiest, 0)} %` : "",
       });
       const resources = o(ov().resources);
       const disk = o(o(warm()).disk);
@@ -1652,22 +1654,22 @@ export default {
       const dxDisk = o(resources.dxcache_disk);
       const cacheFree = first(cacheDisk.free_mb, disk.cache_free_mb);
       const dxFree = first(dxDisk.free_mb, disk.dxcache_free_mb);
-      const diskWhy = whyOf("resources", "лаунчер не прислал сведений о дисках");
+      const diskWhy = whyOf("resources", t("the launcher sent no drive information"));
       cacheDiskStat.set({
         value: known(cacheFree) ? gbNumber(cacheFree) : null, why: diskWhy,
-        hint: [driveOf(cacheDisk) ? `диск ${driveOf(cacheDisk)}` : null,
-          known(cacheDisk.total_mb) ? `из ${fmt.gb(cacheDisk.total_mb)}` : null].filter(Boolean).join(", "),
+        hint: [driveOf(cacheDisk) ? t`drive ${driveOf(cacheDisk)}` : null,
+          known(cacheDisk.total_mb) ? t`of ${fmt.gb(cacheDisk.total_mb)}` : null].filter(Boolean).join(", "),
         tone: known(cacheFree) ? (cacheFree < 3072 ? "bad" : (cacheFree < 10240 ? "warn" : null)) : null,
       });
       dxDiskStat.set({
         value: known(dxFree) ? gbNumber(dxFree) : null, why: diskWhy,
-        hint: [driveOf(dxDisk) ? `диск ${driveOf(dxDisk)}` : null,
-          known(dxDisk.total_mb) ? `из ${fmt.gb(dxDisk.total_mb)}` : null].filter(Boolean).join(", "),
+        hint: [driveOf(dxDisk) ? t`drive ${driveOf(dxDisk)}` : null,
+          known(dxDisk.total_mb) ? t`of ${fmt.gb(dxDisk.total_mb)}` : null].filter(Boolean).join(", "),
         tone: known(dxFree) ? (dxFree < 5120 ? "bad" : (dxFree < 10240 ? "warn" : null)) : null,
       });
       const governor = obj(data.governor) || obj(ov().governor);
       const say = governor && words(governor.why);
-      governorLine.textContent = say ? `Лаунчер: ${say}` : "";
+      governorLine.textContent = say ? t`Launcher: ${say}` : "";
       governorLine.hidden = !say;
     }
 
@@ -1676,26 +1678,26 @@ export default {
     const cacheBox = h("div", { class: "sc-cache" });
     const checkResult = h("div", { class: "sc-check" });
     const cacheJob = jobBar();
-    const deepToggle = ui.toggle({ label: "Глубокая проверка: загрузить каждый готовый конвейер в отдельном процессе" });
+    const deepToggle = ui.toggle({ label: t("Deep check: load each ready pipeline in a separate process") });
     const checkBtn = ui.button({
-      label: "Проверить целостность", icon: "shield-check",
-      onClick: () => runJob("/api/shaders/check", { deep: deepToggle.getValue() }, "Проверка целостности", cacheJob),
+      label: t("Check integrity"), icon: "shield-check",
+      onClick: () => runJob("/api/shaders/check", { deep: deepToggle.getValue() }, t("Integrity check"), cacheJob),
     });
-    const repairBtn = ui.button({ label: "Восстановить повреждённое", icon: "refresh", onClick: repairCache });
-    const updateBtn = ui.button({ label: "Обновить устаревшее", icon: "download", onClick: updateCache });
-    const pruneBtn = ui.button({ label: "Освободить место", icon: "archive", kind: "danger", onClick: pruneCache });
+    const repairBtn = ui.button({ label: t("Repair damaged"), icon: "refresh", onClick: repairCache });
+    const updateBtn = ui.button({ label: t("Update outdated"), icon: "download", onClick: updateCache });
+    const pruneBtn = ui.button({ label: t("Free up space"), icon: "archive", kind: "danger", onClick: pruneCache });
     const updateHint = h("p", { class: "field__hint" });
-    el.append(ui.section({ title: "Кэш" }, ui.card({ title: "Файлы кэша", icon: "hard-drive" },
+    el.append(ui.section({ title: t("Cache") }, ui.card({ title: t("Cache files"), icon: "hard-drive" },
       cacheBox,
       h("div", { class: "sc-actions" },
         h("div", { class: "sc-action" }, checkBtn, h("p", { class: "field__hint" }, TEXT.checkHint), deepToggle),
         h("div", { class: "sc-action" }, repairBtn,
-          h("p", { class: "field__hint" }, "Повреждённое переедет в cache-quarantine, недостающее будет переведено и "
-            + "собрано заново. Ничего не удаляется.")),
+          h("p", { class: "field__hint" }, t("Damaged files will move to cache-quarantine, missing ones will be translated and ")
+            + t("built again. Nothing is deleted."))),
         h("div", { class: "sc-action" }, updateBtn, updateHint),
         h("div", { class: "sc-action" }, pruneBtn,
-          h("p", { class: "field__hint" }, "Части и библиотеки прежних драйверов и переводы старых версий переводчика "
-            + "уйдут в карантин."))),
+          h("p", { class: "field__hint" }, t("Parts and libraries of previous drivers and translations of old translator versions ")
+            + t("will go to quarantine.")))),
       cacheJob, checkResult,
       h("p", { class: "sc-note muted" }, TEXT.limit))));
 
@@ -1713,17 +1715,17 @@ export default {
     async function repairCache() {
       const sums = checkSums();
       const what = sums && known(sums.damaged)
-        ? `(${[fmt.count(sums.damaged, "файл", "файла", "файлов"), known(sums.damagedBytes)
+        ? `(${[fmt.count(sums.damaged, ...pl("file|files")), known(sums.damagedBytes)
           ? fmt.bytes(sums.damagedBytes) : null].filter(Boolean).join(", ")})`
-        : "(сколько их, покажет проверка: её ещё не было)";
+        : t("(how many, the check will show: it has not been run yet)");
       const yes = await ctx.confirm({
-        title: "Восстановить повреждённое?",
-        text: `Повреждённые файлы ${what} переедут в cache-quarantine, затем недостающее будет переведено и собрано `
-          + "заново. Ничего не удаляется.",
-        confirmLabel: "Восстановить",
+        title: t("Repair damaged files?"),
+        text: t`Damaged files ${what} will move to cache-quarantine, then the missing ones will be translated and built `
+          + t("again. Nothing is deleted."),
+        confirmLabel: t("Restore", 1),
       });
       if (yes) {
-        await runJob("/api/shaders/repair", { confirm: true }, "Восстановление кэша", cacheJob);
+        await runJob("/api/shaders/repair", { confirm: true }, t("Cache repair"), cacheJob);
       }
     }
 
@@ -1731,13 +1733,13 @@ export default {
       const sums = checkSums();
       const size = sums && known(sums.outdatedBytes) ? ` (${fmt.bytes(sums.outdatedBytes)})` : "";
       const yes = await ctx.confirm({
-        title: "Освободить место?",
-        text: `В карантин уйдёт устаревшее: части и библиотеки прежних драйверов, переводы старых версий переводчика${size}.`,
-        confirmLabel: "Перенести в карантин",
+        title: t("Free up space?"),
+        text: t`What is outdated goes to quarantine: parts and libraries of previous drivers, translations of old translator versions${size}.`,
+        confirmLabel: t("Move to quarantine"),
         danger: true,
       });
       if (yes) {
-        await runJob("/api/shaders/prune", { confirm: true }, "Освобождение места", cacheJob);
+        await runJob("/api/shaders/prune", { confirm: true }, t("Freeing up space"), cacheJob);
       }
     }
 
@@ -1754,14 +1756,14 @@ export default {
       const groups = o(o(check()).groups);
       const translations = first(o(groups.translations).outdated);
       if (known(todo) || known(translations)) {
-        return "Пересоберёт то, что не подходит текущему драйверу, переводчику и рантайму: "
-          + `${known(todo) ? fmt.count(todo, "конвейер", "конвейера", "конвейеров")
-            : `конвейеры (${stale.length ? "сколько, покажет новая проверка готовности" : DASH})`}, `
-          + `${known(translations) ? fmt.count(translations, "шейдер", "шейдера", "шейдеров")
-            : `шейдеры (${DASH})`}.`;
+        return t("Rebuilds what does not fit the current driver, translator and runtime: ")
+          + `${known(todo) ? fmt.count(todo, ...pl("pipeline|pipelines"))
+            : t`pipelines (${stale.length ? t("how many, a new readiness check will show") : DASH})`}, `
+          + `${known(translations) ? fmt.count(translations, ...pl("shader|shaders"))
+            : t`shaders (${DASH})`}.`;
       }
-      return "Пересоберёт то, что не подходит текущему драйверу, переводчику и рантайму; сколько этого, покажут "
-        + "проверка готовности и проверка целостности.";
+      return t("Rebuilds what does not fit the current driver, translator and runtime; how much of it there is, the ")
+        + t("readiness check and the integrity check will show.");
     }
 
     function renderCache() {
@@ -1771,7 +1773,7 @@ export default {
       const p = plan();
       const held = o(p && p.held);
       const parts = o(sizes.parts);
-      const fileWords = (n) => fmt.count(n, "файл", "файла", "файлов");
+      const fileWords = (n) => fmt.count(n, ...pl("file|files"));
       const plainSize = (value) => {
         const b = bytesOf(value);
         const n = first(o(value).files);
@@ -1799,11 +1801,11 @@ export default {
       if (!libSize) {
         libHint = whyOf("library", TEXT.noLibrary);
       } else if (libDriver && driver) {
-        libHint = libDriver === driver ? `подходит драйверу ${driver}` : `собрана для драйвера ${libDriver}: этому не подходит`;
+        libHint = libDriver === driver ? t`fits driver ${driver}` : t`built for driver ${libDriver}: does not fit this one`;
       } else if (libDriver) {
-        libHint = `собрана для драйвера ${libDriver}`;
+        libHint = t`built for driver ${libDriver}`;
       } else {
-        libHint = whyOf("library", "для какого драйвера она собрана, рантайм не записал");
+        libHint = whyOf("library", t("the runtime did not record which driver it was built for"));
       }
 
       // The parts of the preparation, by driver: the overview's look at the folder; without it, the counts the last
@@ -1816,16 +1818,16 @@ export default {
       const thisParts = fromHeld ? first(held.parts) : ownThis;
       const otherParts = fromHeld ? first(held.parts_other_drivers) : ownOther;
       const partsText = known(thisParts) || known(otherParts)
-        ? `этого драйвера: ${fmt.int(thisParts)}; других: ${fmt.int(otherParts)}` : null;
+        ? t`this driver: ${fmt.int(thisParts)}; others: ${fmt.int(otherParts)}` : null;
       const ownPartsBytes = total(bytesOf(parts.this_driver), bytesOf(parts.other_drivers), bytesOf(sizes.parts));
       const oldPartsBytes = known(ownPartsBytes) || partsGone ? null : bytesOf(groups.parts);
       const partsBytes = known(ownPartsBytes) ? fmt.bytes(ownPartsBytes)
         : (known(oldPartsBytes) ? `${fmt.bytes(oldPartsBytes)} (${checkWords()})` : null);
       const heldAt = first(o(p).at);
       const partsHint = partsText
-        ? [partsBytes, fromHeld ? `по проверке готовности${known(heldAt) ? ` от ${fmt.date(heldAt)}` : ""}` : null]
+        ? [partsBytes, fromHeld ? t`by the readiness check${known(heldAt) ? t` from ${fmt.date(heldAt)}` : ""}` : null]
           .filter(Boolean).join("; ") || null
-        : (partsGone ? whyOf("parts", "частей подготовки сейчас нет") : (partsBytes || whyOf("parts", TEXT.noPlan)));
+        : (partsGone ? whyOf("parts", t("there are no preparation parts now")) : (partsBytes || whyOf("parts", TEXT.noPlan)));
 
       // The lists of past runs: created (booked) and drawn.
       const lists = o(sizes.lists);
@@ -1833,27 +1835,27 @@ export default {
       const created = first(lists.created, sums && sums.recorded);
       const drawn = first(lists.drawn);
       const listText = known(created) || known(drawn)
-        ? `игра создавала ${fmt.int(created)}, рисовала ${fmt.int(drawn)}` : null;
+        ? t`the game created ${fmt.int(created)}, drew with ${fmt.int(drawn)}` : null;
 
       // The translations' and the driver cache's sizes come from the Tools page's cache scan.
       const scanned = first(sizes.scanned_unix);
-      const scanWords = known(scanned) ? `по проверке кэша от ${fmt.date(scanned)}` : null;
+      const scanWords = known(scanned) ? t`by the cache check of ${fmt.date(scanned)}` : null;
       const translationsText = sizeText("translations", groups.translations);
       const sessionText = sizeText("session_parts", groups.session_parts);
       const dxText = plainSize(sizes.dxcache);
       const dxWhy = plainSize(sizes.translations)
-        ? "проверка кэша на странице «Инструменты» не сообщила размер кэша драйвера"
+        ? t("the cache check on the \"Tools\" page did not report the driver cache size")
         : whyOf("sizes", TEXT.noSizes);
 
       cacheBox.replaceChildren(ui.kv([
-        ["Переведённые шейдеры", translationsText,
+        [t("Translated shaders"), translationsText,
           translationsText ? (plainSize(sizes.translations) ? scanWords : null) : whyOf("sizes", TEXT.noSizes)],
-        ["Библиотека конвейеров", libSize, libHint],
-        ["Части подготовки", partsText, partsHint],
-        ["Сессионные части игры", sessionText, sessionText ? null
-          : whyOf("session_parts", "рантайм пока не сохраняет конвейеры, собранные в игре, отдельными частями")],
-        ["Списки прошлых запусков", listText, listText ? null : TEXT.noPlan],
-        ["Кэш драйвера NVIDIA", dxText,
+        [t("Pipeline library"), libSize, libHint],
+        [t("Preparation parts"), partsText, partsHint],
+        [t("The game's session parts"), sessionText, sessionText ? null
+          : whyOf("session_parts", t("the runtime does not yet save pipelines built in game as separate parts"))],
+        [t("Lists of previous launches"), listText, listText ? null : TEXT.noPlan],
+        [t("NVIDIA driver cache"), dxText,
           dxText ? [scanWords, TEXT.dxcacheOnly].filter(Boolean).join("; ") : `${dxWhy}; ${TEXT.dxcacheOnly}`],
       ]));
 
@@ -1861,17 +1863,17 @@ export default {
       const c = check();
       checkResult.replaceChildren();
       if (!c) {
-        checkResult.append(h("p", { class: "muted" }, `Результата нет: ${whyOf("check", TEXT.noCheck)}.`));
+        checkResult.append(h("p", { class: "muted" }, t`No result: ${whyOf("check", TEXT.noCheck)}.`));
       } else {
         const sumsCheck = checkSums();
         checkResult.append(h("p", { class: "sc-check__head" },
-          `Проверено ${fmt.int(sumsCheck.files)} ${fmt.plural(sumsCheck.files, "файл", "файла", "файлов")}: `
-            + `повреждено ${fmt.int(sumsCheck.damaged)}, устарело ${fmt.int(sumsCheck.outdated)}.`,
+          t`Checked ${fmt.int(sumsCheck.files)} ${fmt.plural(sumsCheck.files, ...pl("file|files"))}: `
+            + t`damaged ${fmt.int(sumsCheck.damaged)}, outdated ${fmt.int(sumsCheck.outdated)}.`,
           known(c.at) ? h("span", { class: "muted" }, ` ${fmt.date(c.at)}`) : null));
         const deep = obj(c.deep);
         if (deep) {
-          checkResult.append(h("p", { class: "muted" }, `Глубокая проверка: загружено ${fmt.int(first(deep.loaded))}, `
-            + `не загрузилось ${fmt.int(first(deep.failed))}, сбросили видеокарту `
+          checkResult.append(h("p", { class: "muted" }, t`Deep check: loaded ${fmt.int(first(deep.loaded))}, `
+            + t`did not load ${fmt.int(first(deep.failed))}, reset the graphics card `
             + `${fmt.int(known(deep.files_that_removed_the_device) ? deep.files_that_removed_the_device
               : (Array.isArray(deep.files_that_removed_the_device) ? deep.files_that_removed_the_device.length : null))}.`));
         }
@@ -1879,14 +1881,14 @@ export default {
           .filter((r) => r.id in groups);
         if (rows.length) {
           checkResult.append(ui.table({
-            caption: "Проверка целостности по видам файлов", dense: true, rows,
+            caption: t("Integrity check by file kind"), dense: true, rows,
             columns: [
-              { key: "label", label: "Файлы" },
-              { key: "files", label: "Всего", align: "right", render: (r) => intOrNull(r.files) },
-              { key: "bytes", label: "Размер", align: "right", render: (r) => (known(r.bytes) ? fmt.bytes(r.bytes) : null) },
-              { key: "damaged", label: "Повреждено", align: "right", render: (r) => intOrNull(r.damaged) },
-              { key: "outdated", label: "Устарело", align: "right", render: (r) => intOrNull(r.outdated) },
-              { key: "reasons", label: "Причины", render: reasonsText },
+              { key: "label", label: t("Files") },
+              { key: "files", label: t("Total"), align: "right", render: (r) => intOrNull(r.files) },
+              { key: "bytes", label: t("Size"), align: "right", render: (r) => (known(r.bytes) ? fmt.bytes(r.bytes) : null) },
+              { key: "damaged", label: t("Damaged"), align: "right", render: (r) => intOrNull(r.damaged) },
+              { key: "outdated", label: t("Outdated"), align: "right", render: (r) => intOrNull(r.outdated) },
+              { key: "reasons", label: t("Causes"), render: reasonsText },
             ],
           }));
         }
@@ -1905,7 +1907,7 @@ export default {
 
     function reasonsText(r) {
       const reasons = Object.entries(o(r.reasons)).filter(([, n]) => known(n) && n > 0);
-      const torn = known(r.torn_bytes) && r.torn_bytes > 0 ? `оборвано ${fmt.bytes(r.torn_bytes)}` : null;
+      const torn = known(r.torn_bytes) && r.torn_bytes > 0 ? t`truncated ${fmt.bytes(r.torn_bytes)}` : null;
       const list = reasons.map(([key, n]) => `${CHECK_REASONS[key] || key}: ${fmt.int(n)}`);
       if (torn) {
         list.push(torn);
@@ -1915,50 +1917,50 @@ export default {
 
     // ---------------------------------------------------------------- 6. В игре (последний запуск)
 
-    const compiledStat = ui.stat({ label: "Собрано в игре" });
-    const slowStat = ui.stat({ label: "из них ≥ 1 с" });
-    const takenStat = ui.stat({ label: "Взято без компиляции" });
-    const hitStat = ui.stat({ label: "Попадание в кэш", unit: "%" });
-    const waitStat = ui.stat({ label: "Ожидание конвейеров" });
-    const droppedStat = ui.stat({ label: "Рисунков пропущено: конвейер не готов" });
-    const worldStat = ui.stat({ label: "Время до мира" });
+    const compiledStat = ui.stat({ label: t("Built in game") });
+    const slowStat = ui.stat({ label: t("of them ≥ 1 s") });
+    const takenStat = ui.stat({ label: t("Taken without compiling") });
+    const hitStat = ui.stat({ label: t("Cache hits"), unit: "%" });
+    const waitStat = ui.stat({ label: t("Waiting for pipelines") });
+    const droppedStat = ui.stat({ label: t("Draws skipped: pipeline not ready") });
+    const worldStat = ui.stat({ label: t("Time to world") });
     const lastHead = h("p", { class: "sc-line muted" });
     const runsTable = ui.table({
-      caption: "Запуски до и после подготовки",
+      caption: t("Launches before and after preparation"),
       dense: true,
-      empty: "Запусков игры из этого лаунчера ещё не было.",
+      empty: t("There have been no game launches from this launcher yet."),
       columns: [
-        { key: "when", label: "Запуск", render: (r) => h("span", { class: "sc-run" }, h("span", {}, fmt.date(r.when)),
+        { key: "when", label: t("Launch"), render: (r) => h("span", { class: "sc-run" }, h("span", {}, fmt.date(r.when)),
           r.profile ? h("span", { class: "muted" }, r.profile) : null) },
-        { key: "mode", label: "Режим", render: (r) => r.mode },
-        { key: "ready", label: "Готово на старте", align: "right", render: (r) => r.ready },
-        { key: "fps", label: "FPS ср.", align: "right", render: (r) => (known(r.fps) ? fmt.fps(r.fps) : null) },
+        { key: "mode", label: t("Mode"), render: (r) => r.mode },
+        { key: "ready", label: t("Ready at start"), align: "right", render: (r) => r.ready },
+        { key: "fps", label: t("Avg FPS"), align: "right", render: (r) => (known(r.fps) ? fmt.fps(r.fps) : null) },
         { key: "low1", label: "1 % low", align: "right", render: (r) => (known(r.low1) ? fmt.fps(r.low1) : null) },
         { key: "low01", label: "0,1 % low", align: "right",
           render: (r) => (known(r.low01) ? fmt.fps(r.low01) : null) },
-        { key: "frame", label: "Кадр, медиана", align: "right", nowrap: true,
+        { key: "frame", label: t("Frame, median"), align: "right", nowrap: true,
           render: (r) => (known(r.frame) ? fmt.ms(r.frame) : null) },
-        { key: "freezes", label: "Фризы ≥ 250 мс", align: "right", render: (r) => intOrNull(r.freezes) },
-        { key: "compiled", label: "Собрано в игре", align: "right", render: (r) => r.compiledText },
-        { key: "hit", label: "Попадание в кэш", align: "right",
+        { key: "freezes", label: t("Freezes ≥ 250 ms"), align: "right", render: (r) => intOrNull(r.freezes) },
+        { key: "compiled", label: t("Built in game"), align: "right", render: (r) => r.compiledText },
+        { key: "hit", label: t("Cache hits"), align: "right",
           render: (r) => (known(r.hit) ? `${fmt.share(r.hit)}${known(r.compiled) ? "" : "*"}` : null) },
-        { key: "dropped", label: "Пропущено рисунков", align: "right", render: (r) => intOrNull(r.dropped) },
-        { key: "commit", label: "Мин. свободно commit", align: "right", nowrap: true,
+        { key: "dropped", label: t("Draws skipped"), align: "right", render: (r) => intOrNull(r.dropped) },
+        { key: "commit", label: t("Min. free commit"), align: "right", nowrap: true,
           render: (r) => (known(r.commit) ? fmt.gb(r.commit, 1) : null) },
-        { key: "vram", label: "Видеопамять, макс.", align: "right", nowrap: true,
+        { key: "vram", label: t("Video memory, max."), align: "right", nowrap: true,
           render: (r) => (known(r.vram) ? fmt.gb(r.vram, 1) : null) },
-        { key: "world", label: "До мира", align: "right", nowrap: true,
+        { key: "world", label: t("To world"), align: "right", nowrap: true,
           render: (r) => (known(r.world) ? fmt.durationMs(r.world) : null) },
       ],
       rows: [],
     });
     const runsFoot = h("p", { class: "sc-note muted", hidden: true });
-    el.append(ui.section({ title: "В игре (последний запуск)" },
-      ui.card({ title: "Последний запуск", icon: "activity" }, lastHead,
+    el.append(ui.section({ title: t("In game (last launch)") },
+      ui.card({ title: t("Last launch"), icon: "activity" }, lastHead,
         statGrid("12rem", compiledStat, slowStat, takenStat, hitStat, waitStat, droppedStat,
           worldStat),
         h("p", { class: "sc-note muted" }, TEXT.inGameNote)),
-      ui.card({ title: "До и после подготовки", icon: "chart" }, h("div", { class: "sc-runs" }, runsTable), runsFoot,
+      ui.card({ title: t("Before and after preparation"), icon: "chart" }, h("div", { class: "sc-runs" }, runsTable), runsFoot,
         h("p", { class: "sc-note muted" }, TEXT.compareNote))));
 
     /** A run's numbers from a history entry (nested blocks) or a flattened row of /api/shaders/runs. */
@@ -1988,11 +1990,11 @@ export default {
       return {
         when: first(r.when, r.started),
         profile: [profile, consoleId ? fmt.consoleName(consoleId) : null,
-          (describe.ray_tracing === true || r.ray_tracing === true) ? "трассировка лучей" : null]
+          (describe.ray_tracing === true || r.ray_tracing === true) ? t("ray tracing") : null]
           .filter(Boolean).join(", ") || null,
         mode: mode ? (MODE_SHORT[mode] || mode) : null,
         ready: known(ready) && known(needed) && needed > 0
-          ? `${fmt.share(ready / needed)} (${fmt.int(ready)} из ${fmt.int(needed)})` : null,
+          ? t`${fmt.share(ready / needed)} (${fmt.int(ready)} of ${fmt.int(needed)})` : null,
         fps: first(r.fps_average, scene.fps_average),
         low1: first(r.fps_1_percent_low, scene.fps_1_percent_low),
         low01: first(r.fps_01_percent_low, scene.fps_01_percent_low),
@@ -2014,8 +2016,8 @@ export default {
       const rows = runs.map(runRow).sort((a, b) => (first(b.when) || 0) - (first(a.when) || 0));
       runsTable.setRows(rows);
       runsFoot.textContent = rows.some((r) => !known(r.compiled) && known(r.made))
-        ? "* — рантайм тех запусков не отделял сборку конвейера от попадания в кэш драйвера: «Собрано в игре» — все "
-          + "созданные в игре, а попадание считается только по взятым из библиотеки."
+        ? t("* — the runtime of those launches did not separate a pipeline build from a driver cache hit: \"Built in game\" is all ")
+          + t("those created in game, and a hit is counted only for those taken from the library.")
         : "";
       runsFoot.hidden = !runsFoot.textContent;
 
@@ -2028,29 +2030,29 @@ export default {
       const lack = last ? TEXT.noSc8 : why;
       compiledStat.set({
         value: known(l.compiled) ? fmt.int(l.compiled) : (known(l.made) ? fmt.int(l.made) : null),
-        hint: !known(l.compiled) && known(l.made) ? "вместе со взятыми из кэша драйвера: этот запуск их не различал" : "",
-        why: last ? "этот запуск такого счёта не записал" : why,
+        hint: !known(l.compiled) && known(l.made) ? t("together with those taken from the driver cache: this launch did not tell them apart") : "",
+        why: last ? t("this launch did not record this count") : why,
       });
       slowStat.set({ value: known(l.slow) ? fmt.int(l.slow) : null, why: lack });
       takenStat.set({
         value: known(l.taken) ? fmt.int(l.taken) : null,
-        hint: [known(l.loaded) ? `из библиотеки ${fmt.int(l.loaded)}` : null,
-          known(l.fromParts) ? `из частей подготовки ${fmt.int(l.fromParts)}` : null].filter(Boolean).join(", "),
-        why: last ? "этот запуск такого счёта не записал" : why,
+        hint: [known(l.loaded) ? t`from the library ${fmt.int(l.loaded)}` : null,
+          known(l.fromParts) ? t`from preparation parts ${fmt.int(l.fromParts)}` : null].filter(Boolean).join(", "),
+        why: last ? t("this launch did not record this count") : why,
       });
       hitStat.set({
         value: known(l.hit) ? fmt.num(Math.floor(l.hit * 1000) / 10, 1, { trim: true }) : null,
-        hint: known(l.hit) && !known(l.compiled) ? "по загруженным и созданным в игре: кэш драйвера не отделён" : "",
-        why: last ? "этот запуск такого счёта не записал" : why,
+        hint: known(l.hit) && !known(l.compiled) ? t("by loaded and created in game: the driver cache is not separated") : "",
+        why: last ? t("this launch did not record this count") : why,
       });
       waitStat.set({ value: known(l.waited) ? fmt.ms(l.waited) : null,
-        hint: known(l.waited) ? "сколько потоки игры ждали конвейеры, в сумме" : "",
-        why: last ? "этот запуск такого счёта не записал" : why });
+        hint: known(l.waited) ? t("how long the game's threads waited for pipelines, in total") : "",
+        why: last ? t("this launch did not record this count") : why });
       droppedStat.set({ value: known(l.dropped) ? fmt.int(l.dropped) : null, why: lack,
         tone: known(l.dropped) && l.dropped > 0 ? "warn" : null });
       worldStat.set({ value: known(l.world) ? fmt.durationMs(l.world) : null,
-        hint: known(l.world) ? "от старта до игровой сцены" : "",
-        why: last ? "этот запуск до сцены не дошёл" : why });
+        hint: known(l.world) ? t("from start to the game scene") : "",
+        why: last ? t("this launch did not reach the scene") : why });
     }
 
     // ---------------------------------------------------------------- everything at once
@@ -2062,19 +2064,19 @@ export default {
         const own = words(o(stateNow().shaders).why);
         const missing = data.ovError.status === 404 || data.ovError.status === 503;
         topBanners.append(ui.banner({
-          kind: "warn", title: "Сведений о кэше пока нет",
+          kind: "warn", title: t("No cache information yet"),
           text: missing && own ? own
-            : `Лаунчер не прислал отчёты рантайма о шейдерах (${message(data.ovError)}). Числа ниже появятся, `
-              + "когда они будут.",
+            : t`The launcher did not send the runtime's shader reports (${message(data.ovError)}). The numbers below will appear `
+              + t("when they exist."),
         }));
       } else if (data.ov && data.ov.available === false) {
-        topBanners.append(ui.banner({ kind: "info", title: "Сведений о кэше пока нет",
-          text: words(data.ov.why) || "Лаунчер не нашёл отчётов рантайма о шейдерах." }));
+        topBanners.append(ui.banner({ kind: "info", title: t("No cache information yet"),
+          text: words(data.ov.why) || t("The launcher found no runtime shader reports.") }));
       }
       const now = phase();
       if (now.game) {
-        topBanners.append(ui.banner({ kind: "info", text: "Игра запущена: проверки и изменения кэша подождут её конца; "
-          + "числа о готовности — с последней проверки." }));
+        topBanners.append(ui.banner({ kind: "info", text: t("The game is running: cache checks and changes will wait for it to end; ")
+          + t("readiness numbers are from the last check.") }));
       }
     }
 

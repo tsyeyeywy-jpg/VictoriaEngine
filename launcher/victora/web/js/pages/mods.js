@@ -5,6 +5,8 @@
 // What the D3D12 runtime does with a mod is said as it is: leonida.exe runs the Lua scripts; model swaps and the
 // camera section are the format of the gta6rt runtime and are not applied by leonida.exe.
 
+import { t, pl } from "../i18n.js";
+
 const KIND_ICON = { lua: "code", swaps: "swap", camera: "eye" };
 
 /** Inline Markdown of the guides as nodes: `code`, **strong**, [text](link) shown as its text. Never HTML. */
@@ -124,7 +126,7 @@ function renderDoc(h, text) {
 
 export default {
   id: "mods",
-  title: "Моды",
+  title: t("Mods"),
   icon: "puzzle",
   order: 40,
   mount(el, ctx) {
@@ -140,7 +142,7 @@ export default {
     async function openFolder(folder) {
       const answer = await api.post("/api/library/mods/open", folder ? { folder } : {});
       if (answer && answer.preview) {
-        ctx.toast(`Режим просмотра: открылась бы папка ${answer.would_open}`, "info");
+        ctx.toast(t`Preview mode: the folder ${answer.would_open} would have opened`, "info");
       }
     }
 
@@ -151,17 +153,17 @@ export default {
         icon: "book",
         size: "xl",
         body: [
-          h("p", { class: "muted" }, `Файл ${guide.file} из папки проекта. Документация проекта ведётся на английском.`),
+          h("p", { class: "muted" }, t`The file ${guide.file} from the project folder. The project's documentation is in English.`),
           renderDoc(h, guide.text),
         ],
-        actions: [{ label: "Закрыть", kind: "primary", value: true, autofocus: true }],
+        actions: [{ label: t("Close"), kind: "primary", value: true, autofocus: true }],
       });
       dialog.el.classList.add("page-mods-dialog");
       await dialog.open();
     }
 
     const checkButton = ui.button({
-      label: "Проверить моды",
+      label: t("Check mods"),
       icon: "shield-check",
       kind: "primary",
       onClick: async () => {
@@ -170,35 +172,35 @@ export default {
       },
     });
     const header = ui.pageHeader({
-      title: "Моды",
-      subtitle: "Моды из папки модов: включайте и выключайте их до запуска. Рантайм читает mod.json, когда игра "
-        + "стартует.",
+      title: t("Mods"),
+      subtitle: t("Mods from the mods folder: turn them on and off before launching. The runtime reads mod.json when the game ")
+        + t("starts."),
       actions: [
-        ui.button({ label: "Открыть папку модов", icon: "folder-open", onClick: () => openFolder("") }),
+        ui.button({ label: t("Open mods folder"), icon: "folder-open", onClick: () => openFolder("") }),
         checkButton,
       ],
     });
 
     const bannerHost = h("div", { class: "mods-banners" });
-    const statTotal = ui.stat({ label: "Установлено", icon: "package", why: "Список ещё не прочитан" });
-    const statOn = ui.stat({ label: "Включено", icon: "check-circle", why: "Список ещё не прочитан" });
-    const statLua = ui.stat({ label: "Lua-моды включены", icon: "code", why: "Список ещё не прочитан" });
-    const statSwaps = ui.stat({ label: "Замены моделей", icon: "swap", why: "Список ещё не прочитан" });
+    const statTotal = ui.stat({ label: t("Installed"), icon: "package", why: t("The list has not been read yet") });
+    const statOn = ui.stat({ label: t("Enabled"), icon: "check-circle", why: t("The list has not been read yet") });
+    const statLua = ui.stat({ label: t("Lua mods enabled"), icon: "code", why: t("The list has not been read yet") });
+    const statSwaps = ui.stat({ label: t("Model replacements"), icon: "swap", why: t("The list has not been read yet") });
     const listHost = h("div", { class: "mods-list" }, ui.skeleton({ height: "12rem" }));
     const filterSeg = ui.segmented({
       size: "s",
-      ariaLabel: "Какие моды показать",
+      ariaLabel: t("Which mods to show"),
       value: filter,
-      options: [{ value: "all", label: "Все" }, { value: "on", label: "Включённые" }, { value: "off", label: "Выключенные" }],
+      options: [{ value: "all", label: t("All") }, { value: "on", label: t("Enabled", 1) }, { value: "off", label: t("Disabled") }],
       onChange: (value) => {
         filter = value;
         renderList();
       },
     });
     const search = ui.input({
-      placeholder: "Поиск по названию или папке",
+      placeholder: t("Search by name or folder"),
       icon: "search",
-      ariaLabel: "Поиск модов",
+      ariaLabel: t("Search mods"),
       onInput: (value) => {
         query = value.trim().toLowerCase();
         renderList();
@@ -212,8 +214,8 @@ export default {
       bannerHost,
       ui.grid({ min: "13rem", class: "mods-stats" }, statTotal, statOn, statLua, statSwaps),
       ui.section({
-        title: "Установленные моды",
-        actions: ui.iconButton({ icon: "refresh", label: "Перечитать папку модов", onClick: () => load() }),
+        title: t("Installed mods"),
+        actions: ui.iconButton({ icon: "refresh", label: t("Re-read the mods folder"), onClick: () => load() }),
       }, tools, listHost),
       infoHost,
     );
@@ -227,24 +229,24 @@ export default {
       }
       for (const pair of (data.conflicts || [])) {
         if (pair.winner === mod.folder) {
-          notes.push({ tone: "warn", text: `Перекрывает «${pair.overrides_name}»: модель ${pair.model}.` });
+          notes.push({ tone: "warn", text: t`Overrides "${pair.overrides_name}": model ${pair.model}.` });
         } else if (pair.overrides === mod.folder) {
-          notes.push({ tone: "warn", text: `Перекрыт модом «${pair.winner_name}»: модель ${pair.model}.` });
+          notes.push({ tone: "warn", text: t`Overridden by mod "${pair.winner_name}": model ${pair.model}.` });
         }
       }
       for (const pair of (data.camera_conflicts || [])) {
         if (pair.winner === mod.folder) {
-          notes.push({ tone: "warn", text: `Камера перекрывает «${pair.overrides_name}».` });
+          notes.push({ tone: "warn", text: t`The camera overrides "${pair.overrides_name}".` });
         } else if (pair.overrides === mod.folder) {
-          notes.push({ tone: "warn", text: `Камеру перекрывает «${pair.winner_name}».` });
+          notes.push({ tone: "warn", text: t`The camera is overridden by "${pair.winner_name}".` });
         }
       }
       for (const warning of mod.warnings) {
         notes.push({ tone: "warn", text: warning });
       }
       if (!mod.script && (mod.swap_count || mod.camera)) {
-        notes.push({ tone: "info", text: "Замены моделей и камеру читает только рантайм gta6rt; leonida.exe выполняет "
-          + "из модов лишь Lua-скрипты." });
+        notes.push({ tone: "info", text: t("Model replacements and the camera are read only by the gta6rt runtime; leonida.exe runs ")
+          + t("only the Lua scripts of mods.") });
       }
       return notes;
     }
@@ -253,37 +255,37 @@ export default {
       const chips = [];
       if (mod.script) {
         chips.push(ui.chip({ label: `Lua: ${mod.script.path || "?"}`, icon: "code",
-          tone: mod.script.problem ? "bad" : "info", title: "Скрипт, который рантайм запустит" }));
+          tone: mod.script.problem ? "bad" : "info", title: t("The script the runtime will run") }));
       }
       if (mod.swap_count) {
-        chips.push(ui.chip({ label: `Замены моделей: ${mod.swap_count}`, icon: "swap" }));
+        chips.push(ui.chip({ label: t`Model replacements: ${mod.swap_count}`, icon: "swap" }));
       }
       if (mod.camera) {
-        chips.push(ui.chip({ label: mod.camera.view_mode === "first_person" ? "Камера: от первого лица"
-          : "Камера: как в игре", icon: "eye" }));
+        chips.push(ui.chip({ label: mod.camera.view_mode === "first_person" ? t("Camera: first person")
+          : t("Camera: as in the game"), icon: "eye" }));
       }
       if (mod.game_version) {
-        chips.push(ui.chip({ label: `Игра ${mod.game_version}`, title: "Версия игры, для которой сделан мод" }));
+        chips.push(ui.chip({ label: t`Game ${mod.game_version}`, title: t("The game version the mod was made for") }));
       }
       if (mod.version) {
-        chips.push(ui.chip({ label: `Версия ${mod.version}` }));
+        chips.push(ui.chip({ label: t`Version ${mod.version}` }));
       }
       if (mod.author) {
-        chips.push(ui.chip({ label: mod.author, icon: "user", title: "Автор" }));
+        chips.push(ui.chip({ label: mod.author, icon: "user", title: t("Author") }));
       }
       return chips;
     }
 
     async function setEnabled(mod, on) {
       const answer = await api.post("/api/library/mods/enable", { folder: mod.folder, enabled: on });
-      ctx.toast(`${answer.mod.name}: ${answer.mod.enabled ? "включён" : "выключен"}`, "ok", { timeout: 2500 });
+      ctx.toast(`${answer.mod.name}: ${answer.mod.enabled ? t("enabled") : t("disabled")}`, "ok", { timeout: 2500 });
       await load({ keepFocus: mod.folder });
     }
 
     function modCard(mod) {
       const toggle = ui.toggle({
         checked: mod.enabled,
-        ariaLabel: `Мод «${mod.name}»`,
+        ariaLabel: t`Mod "${mod.name}"`,
         onChange: (on) => setEnabled(mod, on),
       });
       const notes = notesOf(mod);
@@ -298,8 +300,8 @@ export default {
         actions: toggle,
         footer: h("div", { class: "mods-card__foot" },
           h("span", { class: "mods-card__state", "data-on": mod.enabled ? "true" : "false" },
-            mod.enabled ? "Включён" : "Выключен"),
-          ui.button({ label: "Подробнее", icon: "chevron-right", kind: "ghost", size: "s",
+            mod.enabled ? t("Enabled", 2) : t("Disabled", 1)),
+          ui.button({ label: t("Details"), icon: "chevron-right", kind: "ghost", size: "s",
             onClick: () => openDetails(mod) })),
       },
       mod.description ? h("p", { class: "mods-card__desc" }, mod.description) : null,
@@ -318,48 +320,48 @@ export default {
         body.push(h("p", {}, mod.description));
       }
       body.push(ui.kv([
-        ["Папка", mono(mod.folder)],
-        ["Манифест", mono(mod.manifest)],
-        ["Состояние", mod.enabled ? "включён" : "выключен"],
-        ["Версия игры", mod.game_version, mod.game_version ? null : "в mod.json не указана"],
-        ["Версия мода", mod.version],
-        ["Автор", mod.author],
+        [t("Folder"), mono(mod.folder)],
+        [t("Manifest"), mono(mod.manifest)],
+        [t("State"), mod.enabled ? t("enabled") : t("disabled")],
+        [t("Game version"), mod.game_version, mod.game_version ? null : t("not set in mod.json")],
+        [t("Mod version"), mod.version],
+        [t("Author"), mod.author],
       ]));
       if (mod.script) {
-        body.push(h("h3", { class: "mods-detail__h" }, "Lua-скрипт"));
+        body.push(h("h3", { class: "mods-detail__h" }, t("Lua script")));
         body.push(ui.kv([
-          ["Файл", mono(mod.script.path || "—")],
-          ["Размер", mod.script.exists ? fmt.bytes(mod.script.size) : null, mod.script.exists ? null : "файла нет"],
-          ["Проверка", mod.script.problem || "в порядке: файл есть, не пуст, не больше 1 МБ"],
+          [t("File"), mono(mod.script.path || "—")],
+          [t("Size"), mod.script.exists ? fmt.bytes(mod.script.size) : null, mod.script.exists ? null : t("no file")],
+          [t("Check", 1), mod.script.problem || t("fine: the file exists, is not empty, is not over 1 MB")],
         ]));
       }
       if (mod.swaps.length) {
-        body.push(h("h3", { class: "mods-detail__h" }, "Замены моделей"));
-        body.push(h("p", { class: "muted" }, "Когда игра просит модель «Из», она получает «В». Применяет их только "
-          + "рантайм gta6rt, и то после того, как найден адрес поиска архетипа (docs/modding.md)."));
+        body.push(h("h3", { class: "mods-detail__h" }, t("Model replacements")));
+        body.push(h("p", { class: "muted" }, t("When the game asks for the \"From\" model, it gets \"To\". Only the ")
+          + t("gta6rt runtime applies them, and only after the archetype lookup address is found (docs/modding.md).")));
         body.push(ui.table({
           dense: true,
           columns: [
-            { key: "from", label: "Из", mono: true },
-            { key: "to", label: "В", mono: true },
-            { key: "from_hash", label: "Хеш «из»", mono: true, nowrap: true },
-            { key: "overrides", label: "Перекрывает", render: (s) => (s.overrides ? s.overrides : null) },
+            { key: "from", label: t("From"), mono: true },
+            { key: "to", label: t("To"), mono: true },
+            { key: "from_hash", label: t("\"From\" hash"), mono: true, nowrap: true },
+            { key: "overrides", label: t("Overrides"), render: (s) => (s.overrides ? s.overrides : null) },
           ],
           rows: mod.swaps,
         }));
       }
       if (mod.camera) {
-        body.push(h("h3", { class: "mods-detail__h" }, "Камера"));
+        body.push(h("h3", { class: "mods-detail__h" }, t("Camera")));
         body.push(ui.kv([
-          ["Вид", mod.camera.view_mode === "first_person" ? "от первого лица" : "как в игре"],
-          ["Значение режима", String(mod.camera.first_person_value)],
-          ["Контексты", mod.camera.contexts.length ? mod.camera.contexts.join(", ") : "все"],
-          ["Перекрывает", mod.camera.overrides],
+          [t("View"), mod.camera.view_mode === "first_person" ? t("first person") : t("as in the game")],
+          [t("Mode value"), String(mod.camera.first_person_value)],
+          [t("Contexts"), mod.camera.contexts.length ? mod.camera.contexts.join(", ") : t("all")],
+          [t("Overrides"), mod.camera.overrides],
         ]));
       }
       const notes = notesOf(mod);
       if (notes.length) {
-        body.push(h("h3", { class: "mods-detail__h" }, "Замечания"));
+        body.push(h("h3", { class: "mods-detail__h" }, t("Notes")));
         body.push(h("ul", { class: "mods-detail__notes" }, notes.map((n) => h("li", { "data-tone": n.tone }, n.text))));
       }
       const dialog = ui.modal({
@@ -368,11 +370,11 @@ export default {
         size: "l",
         body,
         actions: [
-          { label: "Открыть папку мода", icon: "folder-open", onClick: async () => {
+          { label: t("Open mod folder"), icon: "folder-open", onClick: async () => {
             await openFolder(mod.folder);
             return false;
           } },
-          { label: "Закрыть", kind: "primary", value: true, autofocus: true },
+          { label: t("Close"), kind: "primary", value: true, autofocus: true },
         ],
       });
       dialog.el.classList.add("page-mods-dialog");
@@ -386,52 +388,51 @@ export default {
       const state = ctx.state() || {};
       const library = state.library || {};
       if (library.game_running) {
-        parts.push(ui.banner({ kind: "info", title: "Игра запущена",
-          text: "Изменения вступят в силу при следующем запуске. Lua-моды можно перечитать и в игре: F4, Mods, "
+        parts.push(ui.banner({ kind: "info", title: t("Game running"),
+          text: t("Changes take effect on the next launch. Lua mods can also be reloaded in game: F4, Mods, ")
             + "Reload Lua mods." }));
       } else if (library.running_reason === "prepare") {
-        parts.push(ui.banner({ kind: "info", title: "Идёт подготовка шейдеров",
-          text: "Игра ещё не запущена: изменения модов вступят в силу, когда она запустится." }));
+        parts.push(ui.banner({ kind: "info", title: t("Shader preparation is running"),
+          text: t("The game is not running yet: mod changes take effect when it starts.") }));
       }
       if (!data.runtime_reads_this && !data.passed_as_env) {
-        parts.push(ui.banner({ kind: "warn", title: "Рантайм не видит эту папку",
+        parts.push(ui.banner({ kind: "warn", title: t("The runtime does not see this folder"),
           text: (data.runtime_folder
-            ? `Без переменной LEONIDA_MODS leonida.exe берёт моды из ${data.runtime_folder}, а не из ${data.folder}.`
-            : `Без переменной LEONIDA_MODS leonida.exe ищет папку mods рядом с собой и выше; ${data.folder} он `
-              + "не найдёт.")
-            + (data.exists ? " Лаунчер не может передать этот путь игре: в нём есть «;»." : " Папки ещё нет: "
-              + "когда она появится, лаунчер передаст её игре сам.") }));
+            ? t`Without the LEONIDA_MODS variable leonida.exe takes mods from ${data.runtime_folder}, not from ${data.folder}.`
+            : t`Without the LEONIDA_MODS variable leonida.exe looks for a mods folder next to itself and above; ${data.folder} will `
+              + t("not be found."))
+            + (data.exists ? t(" The launcher cannot pass this path to the game: it contains \";\".") : t(" The folder does not exist yet: ")
+              + t("when it appears, the launcher will pass it to the game itself.")) }));
       }
       if (data.errors.length) {
         parts.push(ui.banner({ kind: "bad",
-          title: `${fmt.count(data.errors.length, "манифест не прочитан", "манифеста не прочитаны",
-            "манифестов не прочитано")}: рантайм пропустит эти моды`,
+          title: t`${fmt.count(data.errors.length, ...pl("manifest not read|manifests not read"))}: the runtime will skip these mods`,
           text: h("ul", { class: "mods-banner-list" }, data.errors.map((e) => h("li", {},
             e.folder ? h("strong", {}, `${e.folder}: `) : null, e.text))) }));
       }
       const pairs = [
-        ...data.conflicts.map((p) => `«${p.winner_name}» перекрывает «${p.overrides_name}»: оба меняют модель `
+        ...data.conflicts.map((p) => t`"${p.winner_name}" overrides "${p.overrides_name}": both change the model `
           + `${p.model}.`),
-        ...data.camera_conflicts.map((p) => `«${p.winner_name}» перекрывает «${p.overrides_name}»: оба задают камеру.`),
+        ...data.camera_conflicts.map((p) => t`"${p.winner_name}" overrides "${p.overrides_name}": both set the camera.`),
       ];
       if (pairs.length) {
         parts.push(ui.banner({ kind: "warn",
-          title: `Конфликт включённых модов: ${fmt.count(pairs.length, "пара", "пары", "пар")}`,
+          title: t`Conflict between enabled mods: ${fmt.count(pairs.length, ...pl("pair|pairs"))}`,
           text: h("div", {}, h("ul", { class: "mods-banner-list" }, pairs.map((t) => h("li", {}, t))),
-            h("p", { class: "muted" }, "Моды загружаются в порядке имён папок, действует последний. Выключите "
-              + "один мод пары, чтобы было ясно, что сработает.")) }));
+            h("p", { class: "muted" }, t("Mods load in folder name order, the last one wins. Turn off ")
+              + t("one mod of the pair to make it clear what will work."))) }));
       }
       if (check) {
         const when = fmt.time(check.checked_at);
         if (check.ok) {
-          parts.push(ui.banner({ kind: "ok", title: "Моды в порядке",
-            text: `Проверено ${fmt.count(check.checked, "мод", "мода", "модов")} в ${when}: манифесты читаются, `
-              + "скрипты на месте, конфликтов нет.", onClose: () => {
+          parts.push(ui.banner({ kind: "ok", title: t("Mods are fine"),
+            text: t`Checked ${fmt.count(check.checked, ...pl("mod|mods"))} at ${when}: manifests read, `
+              + t("scripts in place, no conflicts."), onClose: () => {
               check = null;
             } }));
         } else {
           parts.push(ui.banner({ kind: check.bad ? "bad" : "warn",
-            title: `Проверка в ${when}: ${fmt.count(check.problems.length, "замечание", "замечания", "замечаний")}`,
+            title: t`Check at ${when}: ${fmt.count(check.problems.length, ...pl("note|notes"))}`,
             text: h("ul", { class: "mods-banner-list" }, check.problems.map((p) => h("li", { "data-tone": p.level },
               p.folder ? h("strong", {}, `${p.folder}: `) : null, p.text))),
             onClose: () => {
@@ -444,13 +445,13 @@ export default {
 
     function renderStats() {
       const c = data.counts;
-      statTotal.set({ value: c.total, hint: c.broken ? `и ${fmt.count(c.broken, "папка", "папки", "папок")} с `
-        + "ошибкой в mod.json" : "папок с mod.json", why: null });
-      statOn.set({ value: c.enabled, hint: c.total ? `из ${c.total}` : "модов нет", why: null,
+      statTotal.set({ value: c.total, hint: c.broken ? t`and ${fmt.count(c.broken, ...pl("folder|folders"))} with `
+        + t("an error in mod.json") : t("folders with mod.json"), why: null });
+      statOn.set({ value: c.enabled, hint: c.total ? t`of ${c.total}` : t("no mods"), why: null,
         tone: c.enabled ? "accent" : null });
-      statLua.set({ value: c.lua_enabled, hint: c.lua ? `из ${fmt.count(c.lua, "Lua-мода", "Lua-модов", "Lua-модов")}; `
-        + "их запускает leonida.exe" : "Lua-модов нет", why: null });
-      statSwaps.set({ value: c.swaps_active, hint: "действуют только в gta6rt", why: null });
+      statLua.set({ value: c.lua_enabled, hint: c.lua ? t`of ${fmt.count(c.lua, ...pl("Lua mod|Lua mods"))}; `
+        + t("leonida.exe runs them") : t("no Lua mods"), why: null });
+      statSwaps.set({ value: c.swaps_active, hint: t("work only in gta6rt"), why: null });
     }
 
     function visibleMods() {
@@ -464,16 +465,16 @@ export default {
       if (!data.mods.length) {
         listHost.replaceChildren(ui.card({}, ui.emptyState({
           icon: "puzzle",
-          title: data.errors.length ? "Ни один мод не прочитан" : "Модов пока нет",
-          text: `Мод — это папка с файлом mod.json в ${data.folder}: mods\\<имя>\\mod.json, рядом его main.lua.`,
-          action: ui.button({ label: "Руководство по Lua-модам", icon: "book", onClick: () => openGuide("lua") }),
+          title: data.errors.length ? t("No mod was read") : t("No mods yet"),
+          text: t`A mod is a folder with a mod.json file in ${data.folder}: mods\\<name>\\mod.json, with its main.lua next to it.`,
+          action: ui.button({ label: t("Lua modding guide"), icon: "book", onClick: () => openGuide("lua") }),
         })));
         return;
       }
       const shown = visibleMods();
       if (!shown.length) {
-        listHost.replaceChildren(ui.card({}, ui.emptyState({ compact: true, icon: "filter", title: "Ничего не найдено",
-          text: "Под этот фильтр и поиск не подходит ни один мод." })));
+        listHost.replaceChildren(ui.card({}, ui.emptyState({ compact: true, icon: "filter", title: t("Nothing found", 1),
+          text: t("No mod matches this filter and search.") })));
         return;
       }
       const cards = shown.map(modCard);
@@ -487,29 +488,29 @@ export default {
     }
 
     function renderInfo() {
-      infoHost.replaceChildren(ui.section({ title: "Как устроены моды" },
+      infoHost.replaceChildren(ui.section({ title: t("How mods work") },
         ui.grid({ min: "24rem" },
-          ui.card({ title: "Папка и файлы", icon: "folder" },
+          ui.card({ title: t("Folder and files"), icon: "folder" },
             ui.kv([
-              ["Папка модов", mono(data.folder), data.exists ? null : "её ещё нет: «Открыть папку модов» создаст её"],
-              ["Её читает leonida.exe", data.runtime_reads_this || data.passed_as_env ? "да" : "нет",
-                data.passed_as_env ? "лаунчер передаёт её при запуске: LEONIDA_MODS"
-                  : (data.runtime_reads_this ? null : "без LEONIDA_MODS он берёт другую папку")],
+              [t("Mods folder"), mono(data.folder), data.exists ? null : t("it does not exist yet: \"Open mods folder\" will create it")],
+              [t("leonida.exe reads it"), data.runtime_reads_this || data.passed_as_env ? t("yes") : t("no"),
+                data.passed_as_env ? t("the launcher passes it at launch: LEONIDA_MODS")
+                  : (data.runtime_reads_this ? null : t("without LEONIDA_MODS it takes another folder"))],
             ], { stack: true }),
-            h("pre", { class: "mods-sample", "aria-label": "Пример mod.json" },
+            h("pre", { class: "mods-sample", "aria-label": t("Example mod.json") },
               "mods\\my_mod\\\n  mod.json   {\"name\": \"My mod\", \"enabled\": true, \"script\": \"main.lua\"}\n"
               + "  main.lua")),
-          ui.card({ title: "Что делает рантайм", icon: "info" },
-            h("p", { class: "mods-info__p" }, "leonida.exe запускает Lua-скрипты включённых модов в песочнице: "
-              + "события кадра и клавиш, оверлей, страницы в меню F4, проверенные чтение и запись памяти игры. "
-              + "Ничего сетевого в API нет."),
-            h("p", { class: "mods-info__p" }, "Замены моделей (archetype_swaps) и камеру читает рантайм gta6rt; "
-              + "замены там действуют, когда найден адрес поиска архетипа для этой версии игры."),
-            h("p", { class: "mods-info__p muted" }, "Lua-моды собраны и проверены тестами, но в запущенной игре ещё "
-              + "не опробованы (docs/lua-modding.md)."),
+          ui.card({ title: t("What the runtime does"), icon: "info" },
+            h("p", { class: "mods-info__p" }, t("leonida.exe runs the Lua scripts of enabled mods in a sandbox: ")
+              + t("frame and key events, an overlay, pages in the F4 menu, checked reads and writes of game memory. ")
+              + t("There is nothing network-related in the API.")),
+            h("p", { class: "mods-info__p" }, t("Model replacements (archetype_swaps) and the camera are read by the gta6rt runtime; ")
+              + t("the replacements work there once the archetype lookup address is found for this game version.")),
+            h("p", { class: "mods-info__p muted" }, t("Lua mods are built and covered by tests, but not yet tried in a running ")
+              + t("game (docs/lua-modding.md).")),
             h("div", { class: "row" },
-              ui.button({ label: "Руководство по Lua-модам", icon: "book", onClick: () => openGuide("lua") }),
-              ui.button({ label: "Формат mod.json", icon: "file-text", kind: "ghost", onClick: () => openGuide("format") }))))));
+              ui.button({ label: t("Lua modding guide"), icon: "book", onClick: () => openGuide("lua") }),
+              ui.button({ label: t("mod.json format"), icon: "file-text", kind: "ghost", onClick: () => openGuide("format") }))))));
     }
 
     async function load({ keepFocus } = {}) {
@@ -520,8 +521,8 @@ export default {
           return;
         }
         if (!data) {
-          listHost.replaceChildren(ui.banner({ kind: "bad", title: "Список модов не прочитан", text: err.message,
-            actions: ui.button({ label: "Повторить", icon: "refresh", size: "s", onClick: () => load() }) }));
+          listHost.replaceChildren(ui.banner({ kind: "bad", title: t("The mod list was not read"), text: err.message,
+            actions: ui.button({ label: t("Retry"), icon: "refresh", size: "s", onClick: () => load() }) }));
           return;
         }
         throw err;

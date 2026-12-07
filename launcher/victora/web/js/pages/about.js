@@ -4,12 +4,14 @@
 // repository's LICENSE, shown in a dialog). Links are shown as text to copy: the launcher's window opens nothing
 // outside itself. The backend is backend/appearance.py: GET /api/appearance/about and /api/appearance/licence.
 
-const BUILD_NAMES = { play: "Игровая сборка (play)", diag: "Диагностическая сборка (diag)" };
-const FEATURE_NAMES = { dlss: "DLSS", diagnostics: "диагностика", mimalloc: "mimalloc" };
+import { t } from "../i18n.js";
+
+const BUILD_NAMES = { play: t("Game build (play)"), diag: t("Diagnostic build (diag)") };
+const FEATURE_NAMES = { dlss: "DLSS", diagnostics: t("diagnostics"), mimalloc: "mimalloc" };
 
 export default {
   id: "about",
-  title: "О лаунчере",
+  title: t("About"),
   icon: "info",
   order: 100,
   mount(el, ctx) {
@@ -17,8 +19,8 @@ export default {
     const { h } = ui;
 
     el.append(ui.pageHeader({
-      title: "О лаунчере",
-      subtitle: "Версии, авторы и лицензия. Неофициальный проект.",
+      title: t("About"),
+      subtitle: t("Versions, authors and license. An unofficial project."),
     }));
     const host = h("div", { class: "about" },
       ui.card({}, ui.skeleton({ height: "9rem" })), ui.card({}, ui.skeleton({ lines: 5 })));
@@ -27,16 +29,16 @@ export default {
     async function copy(text) {
       try {
         await navigator.clipboard.writeText(text);
-        ctx.toast("Скопировано.", "ok", { timeout: 2500 });
+        ctx.toast(t("Copied."), "ok", { timeout: 2500 });
       } catch {
-        ctx.toast("Не удалось скопировать: выделите текст и нажмите Ctrl+C.", "warn");
+        ctx.toast(t("Could not copy: select the text and press Ctrl+C."), "warn");
       }
     }
 
     function copyable(text, label) {
       return h("span", { class: "about-copy" },
         h("span", { class: "about-copy__text mono selectable" }, text),
-        ui.iconButton({ icon: "copy", label: label || "Скопировать", size: "s", onClick: () => copy(text) }));
+        ui.iconButton({ icon: "copy", label: label || t("Copy"), size: "s", onClick: () => copy(text) }));
     }
 
     function hero(info) {
@@ -50,15 +52,15 @@ export default {
           h("p", { class: "about-hero__lead" }, info.unofficial),
           h("div", { class: "about-hero__chips" },
             ui.chip({ label: info.licence.id, icon: "shield-check", tone: "accent" }),
-            ui.chip({ label: "Без интернета (кроме файлов DLSS по кнопке)", icon: "wifi-off",
-              title: "Единственная загрузка — файлы DLSS с GitHub NVIDIA, по кнопке на странице «Инструменты»" }),
-            ui.chip({ label: "Без файлов игры", icon: "lock" }),
-            ui.chip({ label: "Только 127.0.0.1", icon: "shield" }))));
+            ui.chip({ label: t("No internet (except the DLSS files, on request)"), icon: "wifi-off",
+              title: t("The only download is the DLSS files from NVIDIA's GitHub, with a button on the \"Tools\" page") }),
+            ui.chip({ label: t("No game files"), icon: "lock" }),
+            ui.chip({ label: t("Only 127.0.0.1"), icon: "shield" }))));
     }
 
     function featureChips(features) {
       if (!features || !features.length) {
-        return h("span", { class: "muted" }, "состав сборки не записан");
+        return h("span", { class: "muted" }, t("build contents not recorded"));
       }
       return h("span", { class: "about-features" },
         features.map((name) => ui.badge(FEATURE_NAMES[name] || name, name === "dlss" ? "ok" : null)));
@@ -67,38 +69,38 @@ export default {
     function versions(info) {
       const core = info.core;
       const commit = core.commit
-        ? h("span", {}, copyable(core.commit, "Скопировать коммит"),
-          core.commit_date ? h("span", { class: "muted" }, ` от ${core.commit_date}`) : null)
+        ? h("span", {}, copyable(core.commit, t("Copy commit")),
+          core.commit_date ? h("span", { class: "muted" }, t` from ${core.commit_date}`) : null)
         : null;
       const builds = core.builds.map((build) => [
         BUILD_NAMES[build.name] || build.name,
         build.present
           ? h("span", { class: "about-build" },
-            h("span", {}, `собрана ${fmt.date(build.built)} · ${fmt.bytes(build.size)}`),
+            h("span", {}, t`built ${fmt.date(build.built)} · ${fmt.bytes(build.size)}`),
             featureChips(build.features))
-          : h("span", { class: "muted" }, "не собрана"),
+          : h("span", { class: "muted" }, t("not built")),
         build.exe,
       ]);
-      return ui.card({ title: "Версии", icon: "package" },
+      return ui.card({ title: t("Versions"), icon: "package" },
         ui.kv([
-          ["Лаунчер", h("span", {}, "VICTORA Engine Launcher ", ui.num(info.launcher.version))],
-          ["Рантайм", core.name],
-          ["Коммит репозитория", commit, core.commit ? null : "git не ответил: не репозиторий или git не установлен"],
+          [t("Launcher"), h("span", {}, "VICTORA Engine Launcher ", ui.num(info.launcher.version))],
+          [t("Runtime"), core.name],
+          [t("Repository commit"), commit, core.commit ? null : t("git did not answer: not a repository or git is not installed")],
           ...builds,
-          ["Файлы DLSS NVIDIA", core.dlss_files
-            ? h("span", { class: "text-ok" }, "на месте")
-            : h("span", { class: "text-warn" }, "нет: их можно скачать на странице «Инструменты»"), core.dlss_path],
-          ["Манифест пакета", core.package ? `game\\xbox-${core.package}.json` : null,
-            core.package ? "размеры и SHA-256 файлов вашей копии, без содержимого игры" : "манифеста нет"],
+          [t("NVIDIA DLSS files"), core.dlss_files
+            ? h("span", { class: "text-ok" }, t("present"))
+            : h("span", { class: "text-warn" }, t("missing: you can download them on the \"Tools\" page")), core.dlss_path],
+          [t("Package manifest"), core.package ? `game\\xbox-${core.package}.json` : null,
+            core.package ? t("sizes and SHA-256 of the files of your copy, without game content") : t("no manifest")],
           ["Python", info.launcher.python],
-          ["Система", info.launcher.platform],
+          [t("System"), info.launcher.platform],
         ]));
     }
 
     function whatItIs(info) {
-      return ui.card({ title: "Что это и чего здесь нет", icon: "shield-check" },
+      return ui.card({ title: t("What this is and what is not here"), icon: "shield-check" },
         h("ul", { class: "about-list" }, info.what_it_is.map((line) => h("li", {}, line))),
-        ui.banner({ kind: "info", title: "Неофициальный проект", text: info.unofficial }));
+        ui.banner({ kind: "info", title: t("Unofficial project"), text: info.unofficial }));
     }
 
     function creditItem(item) {
@@ -106,7 +108,7 @@ export default {
         h("p", { class: "about-credit__text" }, item.text),
         item.links.length
           ? h("div", { class: "about-credit__links" },
-            item.links.map((link) => copyable(link.url, `Скопировать адрес: ${link.text}`)))
+            item.links.map((link) => copyable(link.url, t`Copy address: ${link.text}`)))
           : null);
     }
 
@@ -114,50 +116,50 @@ export default {
       const list = info.credits;
       const body = list.length
         ? h("ul", { class: "about-credits" }, list.map(creditItem))
-        : ui.emptyState({ icon: "heart", title: "Список авторов не прочитан",
-          text: "В README.md и d3d12\\README.md не нашлось раздела Credits.", compact: true });
+        : ui.emptyState({ icon: "heart", title: t("Author list not read"),
+          text: t("README.md and d3d12\\README.md have no Credits section."), compact: true });
       return ui.card({
-        title: "Авторы и благодарности",
-        subtitle: "Лаунчер стоит на работе этих людей и проектов. Текст взят из README.md и d3d12\\README.md "
-          + "репозитория (на английском, как там).",
+        title: t("Authors and thanks"),
+        subtitle: t("The launcher stands on the work of these people and projects. The text is taken from the repository's README.md and d3d12\\README.md ")
+          + t("(in English, as there)."),
         icon: "heart",
       }, body,
       h("p", { class: "about-note" },
-        "Ссылки не открываются из окна лаунчера: скопируйте адрес и откройте его в браузере."));
+        t("Links do not open from the launcher window: copy the address and open it in a browser.")));
     }
 
     async function showLicence() {
       const data = await api.get("/api/appearance/licence");
       // The dialog lives outside .page-about (it is put on <body>), so its few looks are set here, from tokens.
       const text = h("pre", {
-        class: "mono selectable", tabindex: "0", "aria-label": "Текст лицензии",
+        class: "mono selectable", tabindex: "0", "aria-label": t("License text"),
         style: { margin: "0", whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "var(--text-2)",
           fontSize: "var(--text-s)", lineHeight: "1.5" },
       }, data.text);
       await ui.modal({
-        title: `Лицензия: ${data.id}`,
+        title: t`License: ${data.id}`,
         icon: "file-text",
         size: "xl",
-        body: [h("p", { class: "muted" }, `Файл ${data.file} из корня репозитория, без изменений.`), text],
-        actions: [{ label: "Закрыть", kind: "primary", value: true, autofocus: true }],
+        body: [h("p", { class: "muted" }, t`The file ${data.file} from the repository root, unchanged.`), text],
+        actions: [{ label: t("Close"), kind: "primary", value: true, autofocus: true }],
       }).open();
     }
 
     function licence(info) {
       const lic = info.licence;
       return ui.card({
-        title: "Лицензия",
+        title: t("License"),
         icon: "file-text",
         actions: lic.present
-          ? ui.button({ label: "Текст лицензии", icon: "file-text", kind: "primary", onClick: showLicence })
+          ? ui.button({ label: t("License text"), icon: "file-text", kind: "primary", onClick: showLicence })
           : null,
       },
       h("p", { class: "about-text" }, lic.notice),
-      lic.present ? null : ui.banner({ kind: "warn", text: "Файла LICENSE нет в корне репозитория." }),
+      lic.present ? null : ui.banner({ kind: "warn", text: t("There is no LICENSE file in the repository root.") }),
       ui.kv([
-        ["Лицензия", lic.id],
-        ["Документация", h("span", {}, info.docs.map((doc, i) => [i ? ", " : "", h("span", { class: "mono" }, doc)]))],
-        ["Настройки лаунчера", h("span", {}, info.launcher.settings_files.map((file, i) =>
+        [t("License"), lic.id],
+        [t("Documentation"), h("span", {}, info.docs.map((doc, i) => [i ? ", " : "", h("span", { class: "mono" }, doc)]))],
+        [t("Launcher settings"), h("span", {}, info.launcher.settings_files.map((file, i) =>
           [i ? ", " : "", h("span", { class: "mono" }, file)]))],
       ]));
     }
@@ -178,9 +180,9 @@ export default {
         if (!ctx.signal.aborted) {
           host.replaceChildren(ui.banner({
             kind: "bad",
-            title: "Сведения не загрузились",
+            title: t("Information did not load"),
             text: err && err.message ? err.message : String(err),
-            actions: ui.button({ label: "Повторить", icon: "refresh", size: "s", onClick: start }),
+            actions: ui.button({ label: t("Retry"), icon: "refresh", size: "s", onClick: start }),
           }));
         }
       }

@@ -3,7 +3,7 @@
 
     Context (ctx)   the core (tools/leonida_launcher.py), the checkout, the settings folder, the event bus, the
                     background jobs, the output log and the other backend modules
-    ApiError        an answer that is an error the user reads (Russian text, an HTTP status)
+    ApiError        an answer that is an error the user reads (text in the page's language, an HTTP status)
     EventBus        server-sent events: bounded queues, publish never blocks
     Jobs            background jobs with progress, a result and cancelling
     arg_*           checks of what a request carries
@@ -16,6 +16,7 @@ form of what is here.
 """
 from __future__ import annotations
 
+import base64
 import collections
 import copy
 import ctypes
@@ -27,19 +28,21 @@ import re
 import secrets
 import shutil
 import subprocess
+import tempfile
 import sys
 import threading
 import time
 import traceback
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 APP_NAME = "VICTORA Engine Launcher"
 HERE = os.path.dirname(os.path.abspath(__file__))          # launcher/victora/backend
 ROOT = os.path.dirname(HERE)                               # launcher/victora
 REPO = os.path.dirname(os.path.dirname(ROOT))              # the checkout
 WINDOWS = os.name == "nt"
 # The backend modules, in the order they are loaded and started.
-MODULES = ("install", "config", "hardware", "runner", "controls", "library", "maintenance", "shaders", "appearance")
+MODULES = ("install", "runtimes", "config", "hardware", "runner", "controls", "library", "maintenance", "shaders",
+           "appearance")
 LOG_LINES = 4000            # lines of output kept for a page that opens later (GET /api/log)
 LOG_LINE_CHARS = 4000       # a longer line of output is cut
 JOBS_KEPT = 60              # finished jobs whose result can still be fetched
@@ -82,9 +85,19 @@ def load_by_path(name: str, path: str, fresh: bool = False):
         return module
 
 
+# The texts the user reads (backend/i18n.py): every backend module takes Msg, tr and pl from here. English is the
+# default; set_language() switches at run time, and localize() puts every Msg of an answer into the language.
+_i18n = load_by_path("victora_i18n", os.path.join(HERE, "i18n.py"))
+Msg, tr, pl, plural, localize = _i18n.Msg, _i18n.tr, _i18n.pl, _i18n.plural, _i18n.localize
+language, set_language, LANGUAGES = _i18n.language, _i18n.set_language, _i18n.LANGUAGES
+
+
 def load_core():
-    """tools/leonida_launcher.py: the tested functions of the first launcher (settings, marks, facts, mods, saves)."""
-    return load_by_path("leonida_launcher", os.path.join(REPO, "tools", "leonida_launcher.py"))
+    """tools/leonida_launcher.py: the tested functions of the first launcher (settings, marks, facts, mods, saves).
+    Its texts are said through this module's tr() (it has an English fallback of its own)."""
+    core = load_by_path("leonida_launcher", os.path.join(REPO, "tools", "leonida_launcher.py"))
+    core.tr = tr
+    return core
 
 
 def load_modules(ctx: "Context", names: tuple = MODULES, folder: str = HERE, fresh: bool = False) -> None:
@@ -110,7 +123,7 @@ class ApiError(Exception):
 
     def __init__(self, message: str, status: int = 400, **details):
         super().__init__(message)
-        self.message = str(message)
+        self.message = message if isinstance(message, str) else str(message)   # a Msg stays one (localize)
         self.status = int(status)
         self.details = details
 
@@ -168,7 +181,7 @@ def _raw(body: dict, key: str, default: object):
     value = body.get(key, _MISSING) if isinstance(body, dict) else _MISSING
     if value is _MISSING or value is None:
         if default is _MISSING:
-            raise ApiError(f"В запросе нет параметра «{key}».")
+            raise ApiError(tr('The request has no "{0}" parameter.', (key)))
         return _MISSING
     return value
 
@@ -179,10 +192,10 @@ def arg_str(body: dict, key: str, default: object = _MISSING, max_len: int = 100
     if value is _MISSING:
         return default
     if not isinstance(value, str):
-        raise ApiError(f"Параметр «{key}» должен быть строкой.")
+        raise ApiError(tr('Parameter "{0}" must be a string.', (key)))
     value = value.strip() if strip else value
     if len(value) > max_len:
-        raise ApiError(f"Параметр «{key}» длиннее {max_len} символов.")
+        raise ApiError(tr('Parameter "{0}" is longer than {1} characters.', (key), (max_len)))
     return value
 
 
@@ -197,13 +210,13 @@ def arg_bool(body: dict, key: str, default: object = _MISSING) -> bool:
         return True
     if isinstance(value, str) and value.lower() in ("0", "false", "off", "no"):
         return False
-    raise ApiError(f"Параметр «{key}» должен быть true или false.")
+    raise ApiError(tr('Parameter "{0}" must be true or false.', (key)))
 
 
 def _range_text(lo: float | None, hi: float | None) -> str:
     if lo is not None and hi is not None:
-        return f"от {lo:g} до {hi:g}"
-    return f"не меньше {lo:g}" if lo is not None else f"не больше {hi:g}"
+        return tr('from {0:g} to {1:g}', (lo), (hi))
+    return tr('at least {0:g}', (lo)) if lo is not None else tr('at most {0:g}', (hi))
 
 
 def arg_int(body: dict, key: str, default: object = _MISSING, lo: int | None = None, hi: int | None = None) -> int:
@@ -216,9 +229,9 @@ def arg_int(body: dict, key: str, default: object = _MISSING, lo: int | None = N
     if isinstance(value, float) and value.is_integer():
         value = int(value)
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ApiError(f"Параметр «{key}» должен быть целым числом.")
+        raise ApiError(tr('Parameter "{0}" must be an integer.', (key)))
     if (lo is not None and value < lo) or (hi is not None and value > hi):
-        raise ApiError(f"Параметр «{key}» должен быть {_range_text(lo, hi)}.")
+        raise ApiError(tr('Parameter "{0}" must be {1}.', (key), (_range_text(lo, hi))))
     return value
 
 
@@ -232,11 +245,11 @@ def arg_float(body: dict, key: str, default: object = _MISSING, lo: float | None
         try:
             value = float(value.strip().replace(",", "."))
         except ValueError:
-            raise ApiError(f"Параметр «{key}» должен быть числом.") from None
+            raise ApiError(tr('Parameter "{0}" must be a number.', (key))) from None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise ApiError(f"Параметр «{key}» должен быть числом.")
+        raise ApiError(tr('Parameter "{0}" must be a number.', (key)))
     if (lo is not None and value < lo) or (hi is not None and value > hi):
-        raise ApiError(f"Параметр «{key}» должен быть {_range_text(lo, hi)}.")
+        raise ApiError(tr('Parameter "{0}" must be {1}.', (key), (_range_text(lo, hi))))
     return float(value)
 
 
@@ -249,7 +262,7 @@ def arg_choice(body: dict, key: str, choices, default: object = _MISSING):
         if type(choice) is type(value) and choice == value:
             return choice
     shown = ", ".join(str(choice) for choice in choices)
-    raise ApiError(f"Параметр «{key}»: такого значения нет. Возможные: {shown}.")
+    raise ApiError(tr('Parameter "{0}": no such value. Possible: {1}.', (key), (shown)))
 
 
 # ---------------------------------------------------------------- JSON files
@@ -362,7 +375,7 @@ class EventBus:
         with self._lock:
             self._seq += 1
             seq = self._seq
-            text = to_json({"topic": topic, "data": data, "seq": seq})
+            text = to_json(localize({"topic": topic, "data": data, "seq": seq}))
             self._last[topic] = data
             listeners = list(self._listeners)
         for listener in listeners:
@@ -489,7 +502,7 @@ class Progress:
 class Jobs:
     """Background jobs: a thread each, progress as "job" events, a result kept for the page, cancelling.
 
-        job_id = ctx.jobs.start("verify", work, title="Проверка файлов игры")
+        job_id = ctx.jobs.start("verify", work, title=tr('Checking game files'))
         def work(progress):
             for i, name in enumerate(names):
                 progress(i, len(names), name)      # raises JobCancelled once cancelled
@@ -510,7 +523,7 @@ class Jobs:
         shown in the page's list of running jobs."""
         with self._lock:
             if unique and any(job.name == name and job.state == "running" for job in self._jobs.values()):
-                raise ApiError(f"Уже выполняется: {title or name}. Дождитесь конца или отмените.", status=409)
+                raise ApiError(tr('Already running: {0}. Wait for it to end or cancel it.', (title or name)), status=409)
             job = _Job(name, title or name, quiet)
             self._jobs[job.id] = job
             self._trim()
@@ -536,7 +549,7 @@ class Jobs:
             state, error = "failed", err.message
         except Exception as err:   # the job's own mistake must not end the launcher
             traceback.print_exc()
-            state, error, result = "failed", f"Внутренняя ошибка: {type(err).__name__}: {err}", None
+            state, error, result = "failed", tr('Internal error: {0}: {1}', (type(err).__name__), (err)), None
         with self._lock:
             job.state, job.result, job.error = state, result if state == "done" else None, error
             job.ended = time.time()
@@ -635,6 +648,71 @@ else:
         chosen = dialog.askopenfilename(**options)
 sys.stdout.buffer.write((chosen or "").encode("utf-8"))
 """
+
+
+# The same dialogs on Windows without Tkinter (the launcher's own Python has none): Windows PowerShell and Windows
+# Forms, which are part of Windows. What is asked comes in environment variables and the answer goes to a UTF-8 file,
+# so that no path is ever quoted on a command line and any letters survive.
+_PICK_PS = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::EnableVisualStyles()
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true; $owner.ShowInTaskbar = $false; $owner.Opacity = 0
+$owner.StartPosition = 'CenterScreen'; $owner.Show(); $owner.Activate()
+$mode = $env:VICTORA_PICK_MODE; $chosen = ''
+if ($mode -eq 'folder') {
+    $d = New-Object System.Windows.Forms.FolderBrowserDialog
+    $d.Description = $env:VICTORA_PICK_TITLE; $d.ShowNewFolderButton = $true
+    if ($env:VICTORA_PICK_INITIAL) { $d.SelectedPath = $env:VICTORA_PICK_INITIAL }
+    if ($d.ShowDialog($owner) -eq 'OK') { $chosen = $d.SelectedPath }
+} else {
+    if ($mode -eq 'save') { $d = New-Object System.Windows.Forms.SaveFileDialog; $d.FileName = $env:VICTORA_PICK_NAME }
+    else { $d = New-Object System.Windows.Forms.OpenFileDialog; $d.CheckFileExists = $true }
+    $d.Title = $env:VICTORA_PICK_TITLE
+    if ($env:VICTORA_PICK_FILTER) { $d.Filter = $env:VICTORA_PICK_FILTER }
+    if ($env:VICTORA_PICK_INITIAL) { $d.InitialDirectory = $env:VICTORA_PICK_INITIAL }
+    if ($d.ShowDialog($owner) -eq 'OK') { $chosen = $d.FileName }
+}
+$owner.Close()
+[System.IO.File]::WriteAllText($env:VICTORA_PICK_OUT, $chosen, (New-Object System.Text.UTF8Encoding($false)))
+"""
+
+
+def _pick_filter(kinds: tuple) -> str:
+    """(("Pictures", "*.png *.jpg"), ...) as a Windows Forms filter: "Pictures (*.png;*.jpg)|*.png;*.jpg"."""
+    parts = []
+    for label, pattern in kinds:
+        patterns = ";".join(pattern.split())
+        parts.append(f"{str(label).replace('|', ' ')} ({patterns})|{patterns}")
+    return "|".join(parts)
+
+
+def pick_with_powershell(mode: str, title: str, initial: str, name: str, kinds: tuple, timeout: float = 900):
+    """Shows the dialog through Windows PowerShell; returns the path chosen ("" when closed), or None when PowerShell
+    cannot show it. Raises subprocess.TimeoutExpired."""
+    shell = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0",
+                         "powershell.exe")
+    if not os.path.isfile(shell):
+        return None
+    out = os.path.join(tempfile.gettempdir(), f"victora-pick-{os.getpid()}-{secrets.token_hex(4)}.txt")
+    env = dict(os.environ, VICTORA_PICK_MODE=mode, VICTORA_PICK_TITLE=str(title or ""),
+               VICTORA_PICK_INITIAL=initial or "", VICTORA_PICK_NAME=name or "",
+               VICTORA_PICK_FILTER=_pick_filter(kinds), VICTORA_PICK_OUT=out)
+    encoded = base64.b64encode(_PICK_PS.encode("utf-16-le")).decode("ascii")
+    try:
+        done = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass",
+                               "-EncodedCommand", encoded], capture_output=True, timeout=timeout, check=False,
+                              stdin=subprocess.DEVNULL, env=env, creationflags=NO_WINDOW)
+        if done.returncode != 0 or not os.path.isfile(out):
+            return None
+        with open(out, encoding="utf-8-sig") as f:
+            return f.read().strip()
+    finally:
+        try:
+            os.remove(out)
+        except OSError:
+            pass
 
 
 class Context:
@@ -804,10 +882,23 @@ class Context:
             try:
                 found, source = rows()
                 if source != "none":
-                    return any(str(row.get("name") or "").casefold() in GAME_PROGRAMS for row in found)
+                    names = set(GAME_PROGRAMS) | set(self.runtime_programs())
+                    return any(str(row.get("name") or "").casefold() in names for row in found)
             except Exception:
                 traceback.print_exc()
         return bool(self.core.game_running())
+
+    def runtime_programs(self) -> list[str]:
+        """The program names of the active runtime's game process (a VIctory executable is the game itself)."""
+        runtimes = self.module("runtimes")
+        record = None
+        try:
+            record = runtimes.active(self) if runtimes is not None else None
+        except Exception:
+            traceback.print_exc()
+        if record and str(record.get("adapter", "")).endswith("-cli"):
+            return [os.path.basename(str(record.get("path", ""))).casefold()]
+        return []
 
     def require_no_game(self, what: str) -> None:
         """ApiError (409) while the game runs (or its shader preparation, started from here): `what` is the thing
@@ -819,32 +910,38 @@ class Context:
         except Exception:
             traceback.print_exc()
         if kind == "prepare":
-            raise ApiError(f"Идёт подготовка шейдеров: дождитесь её конца или остановите её, чтобы {what}.",
+            raise ApiError(tr('Shader preparation is running: wait for it to end or stop it to {0}.', (what)),
                            status=409)
         if self.game_running():
-            raise ApiError(f"Игра запущена: закройте её, чтобы {what}.", status=409)
+            raise ApiError(tr('The game is running: close it to {0}.', (what)), status=409)
 
     # ---- things only the PC's user may point at: a path never comes from the page
 
     def _pick_path(self, mode: str, title: str, initial: str, name: str, kinds: tuple) -> str:
         if not self.can_run:
-            raise ApiError("Режим просмотра: окно выбора не открывается.", status=409)
+            raise ApiError(Msg('Preview mode: the picker does not open.'), status=409)
         if not self._pick.acquire(blocking=False):
-            raise ApiError("Окно выбора уже открыто: найдите его на панели задач.", status=409)
+            raise ApiError(Msg('The picker is already open: find it on the taskbar.'), status=409)
         try:
             folder = initial if initial and os.path.isdir(initial) else ""
+            if WINDOWS:
+                try:
+                    chosen = pick_with_powershell(mode, title, folder, name, tuple(kinds))
+                except subprocess.TimeoutExpired:
+                    raise ApiError(Msg('The picker was open too long and was closed.'), status=408) from None
+                if chosen is not None:
+                    return os.path.normpath(chosen) if chosen else ""
             command = [sys.executable, "-I", "-c", _PICK_CODE, mode, title, folder, name]
             command += [f"{label}|{pattern}" for label, pattern in kinds]
             try:    # a process of its own: Tk wants a main thread, and this is a request's thread
                 done = subprocess.run(command, capture_output=True, timeout=900, check=False,
                                       stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
             except subprocess.TimeoutExpired:
-                raise ApiError("Окно выбора было открыто слишком долго и закрыто.", status=408) from None
+                raise ApiError(Msg('The picker was open too long and was closed.'), status=408) from None
             except OSError as err:
-                raise ApiError(f"Окно выбора не открылось: {err}", status=500) from None
+                raise ApiError(tr('The picker did not open: {0}', (err)), status=500) from None
             if done.returncode != 0:
-                raise ApiError("Окно выбора не открылось: в этом Python нет Tkinter. Установите Python с python.org "
-                               "(галочка «tcl/tk and IDLE»).", status=500)
+                raise ApiError(Msg('The picker did not open: neither Windows PowerShell nor Tkinter could show it.'), status=500)
             chosen = done.stdout.decode("utf-8", errors="replace").strip()
             return os.path.normpath(chosen) if chosen else ""
         finally:
@@ -869,13 +966,13 @@ class Context:
         try:
             self.core.open_folder(path)
         except OSError as err:
-            raise ApiError(f"Не удалось открыть папку {path}: {err.strerror or err}", status=500) from None
+            raise ApiError(tr('Could not open folder {0}: {1}', (path), (err.strerror or err)), status=500) from None
         return {"opened": path}
 
     def open_file(self, path: str) -> dict:
         """Opens a file with the program Windows has for it (a log in the text editor)."""
         if not os.path.isfile(path):
-            raise ApiError(f"Файла уже нет: {path}", status=404)
+            raise ApiError(tr('The file no longer exists: {0}', (path)), status=404)
         if not self.can_run:
             return {"preview": True, "would_open": path}
         try:
@@ -884,7 +981,7 @@ class Context:
             else:
                 subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
         except OSError as err:
-            raise ApiError(f"Не удалось открыть файл {path}: {err.strerror or err}", status=500) from None
+            raise ApiError(tr('Could not open file {0}: {1}', (path), (err.strerror or err)), status=500) from None
         return {"opened": path}
 
 
@@ -909,11 +1006,11 @@ def run_process(ctx: Context, command: list, cwd: str | None = None, on_line=Non
     and JobCancelled is raised. Refused in preview mode: a handler answers preview(command) instead of calling this.
     Never for the game itself: only the runner starts that."""
     if not ctx.can_run:
-        raise ApiError("Режим просмотра: команда не запускалась.", status=409, would_run=[str(c) for c in command])
+        raise ApiError(Msg('Preview mode: the command was not run.'), status=409, would_run=[str(c) for c in command])
     try:
         process = ctx.core.spawn([str(word) for word in command], cwd=cwd or ctx.repo)
     except OSError as err:
-        raise ApiError(f"Не удалось запустить {command[0]}: {err.strerror or err}", status=500) from None
+        raise ApiError(tr('Could not run {0}: {1}', (command[0]), (err.strerror or err)), status=500) from None
     kill_with_launcher(process)     # a tool's command never outlives the launcher, however the launcher ends
     if progress is not None:
         progress.on_cancel(lambda: ctx.core.stop_tree(process))

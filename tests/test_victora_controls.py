@@ -400,16 +400,16 @@ class Rebinding(unittest.TestCase):
 
     def test_the_layout_of_the_rows(self):
         rows = {row["key"]: row for row in controls.layout_rows(self.L)}
-        self.assertEqual(rows["W"]["foot"]["does"], "Идти вперёд")
-        self.assertEqual(rows["W"]["vehicle"]["does"], "Газ")
+        self.assertEqual(rows["W"]["foot"]["does"], 'Walk forward')
+        self.assertEqual(rows["W"]["vehicle"]["does"], 'Throttle')
         self.assertIsNone(rows["X"]["foot"])
         # In a vehicle X, H and Backspace are all the pad's B.
         self.assertEqual(rows["X"]["vehicle"]["same_as"], ["Back", "H"])
         self.assertIsNone(rows["Mouse2"]["vehicle"])
         self.assertEqual(set(rows), set(controls.table_keys(self.L)))
         classic = {row["key"]: row for row in controls.layout_rows("classic")}
-        self.assertEqual(classic["V"]["foot"]["does"], "Стрельба")
-        self.assertEqual(classic["V"]["vehicle"]["does"], "Газ")
+        self.assertEqual(classic["V"]["foot"]["does"], 'Shoot')
+        self.assertEqual(classic["V"]["vehicle"]["does"], 'Throttle')
 
 
 class Flags(unittest.TestCase):
@@ -420,19 +420,19 @@ class Flags(unittest.TestCase):
         self.assertEqual(a["shared"], [{"action": "Tab", "keys": ["Tab", "Mouse4"]}])
         self.assertEqual(a["unbound"], ["P"])
         self.assertEqual(a["idle"], [{"key": "G", "to": "V"}])
-        self.assertTrue(any("G" in w and "ничего" in w for w in a["warnings"]))
-        self.assertTrue(any("Пауза" in w for w in a["warnings"]))
+        self.assertTrue(any("G" in w and 'nothing' in w for w in a["warnings"]))
+        self.assertTrue(any('Pause' in w for w in a["warnings"]))
         # In the classic table V is the right trigger: not idle there, and the layout is named.
         c = controls.analyse(m, "classic")
         self.assertEqual(c["idle"], [])
-        self.assertTrue(any("классическая" in w for w in c["warnings"]))
+        self.assertTrue(any("classic layout" in w for w in c["warnings"]))
         self.assertEqual(controls.analyse({}, "gta")["warnings"], [])
 
     def test_key_warnings(self):
         self.assertTrue(any("Alt+Tab" in w for w in controls.key_warnings("Tab")))
         self.assertTrue(any("Alt" in w for w in controls.key_warnings("LAlt")))
         self.assertTrue(any("Caps Lock" in w for w in controls.key_warnings("Caps")))
-        self.assertTrue(any("меню настроек" in w for w in controls.key_warnings("F1")))
+        self.assertTrue(any("settings menu" in w for w in controls.key_warnings("F1")))
         self.assertTrue(any("Num Lock" in w for w in controls.key_warnings("Num4")))
         self.assertEqual(controls.key_warnings("G"), [])
 
@@ -514,7 +514,7 @@ class Options(unittest.TestCase):
             with self.assertRaises(ApiError, msg=f"{name}={value!r}") as caught:
                 controls.parse_option(name, value)
             self.assertEqual(caught.exception.status, 400)
-            self.assertTrue(re.search("[а-яА-Я]", caught.exception.message))
+            self.assertTrue(re.search("[A-Za-z]{3}", caught.exception.message))
 
     def test_a_stored_file_is_read_leniently(self):
         s = controls.normalise({"mouse_sensitivity": 50, "mouse_curve": "x", "kbm_layout": "nope", "mouse_look": 0,

@@ -55,6 +55,7 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 EXE = "game_scarlett_master.exe"
 # Words in a folder's name at a drive's root that make it worth a look (one level only, never deeper).
@@ -111,11 +112,11 @@ def disk(path: str) -> dict | None:
 def game_problem(path: str) -> str:
     """Why `path` is not a game folder, in the exact words the page shows ("" when it is one)."""
     if not path:
-        return "Папка игры не выбрана: укажите папку, где лежит game_scarlett_master.exe."
+        return Msg('The game folder is not selected: choose the folder that holds game_scarlett_master.exe.')
     if not os.path.isdir(path):
-        return f"Папки игры нет: {path}."
+        return tr('The game folder does not exist: {0}.', (path))
     if not has_exe(path):
-        return f"В папке игры нет {EXE}: {path}. Это не та папка — нужна та, где лежит {EXE}."
+        return tr('The game folder has no {0}: {1}. This is not the right folder — you need the one that holds {2}.', (EXE), (path), (EXE))
     return ""
 
 
@@ -125,9 +126,9 @@ def data_problem(path: str) -> str:
     if not path:
         return ""
     if os.path.isdir(path):
-        return "" if os.access(path, os.W_OK) else f"В папку данных нельзя писать: {path}."
+        return "" if os.access(path, os.W_OK) else tr('The data folder cannot be written to: {0}.', (path))
     if os.path.exists(path):
-        return f"Папка данных — это файл, а не папка: {path}."
+        return tr('The data folder is a file, not a folder: {0}.', (path))
     parent = os.path.dirname(norm(path))
     while parent and not os.path.isdir(parent):
         nxt = os.path.dirname(parent)
@@ -135,8 +136,8 @@ def data_problem(path: str) -> str:
             break
         parent = nxt
     if not parent or not os.path.isdir(parent):
-        return f"Папку данных негде создать: диска {drive_of(path) or path} нет."
-    return "" if os.access(parent, os.W_OK) else f"Папку данных нельзя создать в {parent}: нет прав на запись."
+        return tr('There is nowhere to create the data folder: there is no drive {0}.', (drive_of(path) or path))
+    return "" if os.access(parent, os.W_OK) else tr('The data folder cannot be created in {0}: no write permission.', (parent))
 
 
 def read_identity_version(game: str) -> str | None:
@@ -215,13 +216,13 @@ def detect(roots: list[str] | None = None, environ: dict | None = None, current:
             games[path.casefold()] = {"path": path, "exe": has_exe(path), "source": source}
 
     if current.get("game_dir"):
-        add_game(current["game_dir"], "выбрана сейчас")
+        add_game(current["game_dir"], Msg('selected now'))
     for name in ("VICTORY_GAME_DIR", "LEONIDA_GAME_DIR"):
         if environ.get(name):
-            add_game(environ[name], f"переменная {name}")
+            add_game(environ[name], tr('variable {0}', (name)))
     for root in roots:
         for known in KNOWN_GAME_DIRS:
-            add_game(os.path.join(root, known), f"известное место на {drive_of(root) or root}")
+            add_game(os.path.join(root, known), tr('known place on {0}', (drive_of(root) or root)))
         for name in _listdir(root):
             low = name.casefold()
             if any(word in low for word in NAME_WORDS):
@@ -229,13 +230,13 @@ def detect(roots: list[str] | None = None, environ: dict | None = None, current:
                 for sub in ("", "Game"):
                     place = os.path.join(base, sub) if sub else base
                     if has_exe(place):
-                        add_game(place, f"папка в корне {drive_of(root) or root}")
+                        add_game(place, tr('folder in the root of {0}', (drive_of(root) or root)))
         xbox = os.path.join(root, "XboxGames")
         for name in _listdir(xbox, 64):
             place = os.path.join(xbox, name, "Content")
             if has_exe(place):
                 add_game(place, "XboxGames")
-    found_games = sorted(games.values(), key=lambda g: (not g["exe"], g["source"] != "выбрана сейчас", g["path"]))
+    found_games = sorted(games.values(), key=lambda g: (not g["exe"], g["source"] != Msg('selected now'), g["path"]))
     data: dict = {}
 
     def add_data(path: str, source: str, must_exist: bool = True) -> None:
@@ -247,13 +248,13 @@ def detect(roots: list[str] | None = None, environ: dict | None = None, current:
                                  "saves": os.path.isdir(os.path.join(path, "data"))}
 
     if current.get("data_dir"):
-        add_data(current["data_dir"], "выбрана сейчас", must_exist=False)
+        add_data(current["data_dir"], Msg('selected now'), must_exist=False)
     for root in roots:
         for name in DATA_DIR_NAMES:
-            add_data(os.path.join(root, name), f"известное место на {drive_of(root) or root}")
+            add_data(os.path.join(root, name), tr('known place on {0}', (drive_of(root) or root)))
     local = local if local is not None else _local_default()
     if local:
-        add_data(local, "по умолчанию скрипта (%LOCALAPPDATA%\\Leonida\\d3d12)", must_exist=False)
+        add_data(local, Msg("the script's default (%LOCALAPPDATA%\\Leonida\\d3d12)"), must_exist=False)
     found_data = sorted(data.values(), key=lambda d: (not d["cache"], not d["exists"], d["path"]))
     return {"game_dir": found_games, "data_dir": found_data}
 
@@ -321,7 +322,7 @@ def compare_commands(owner: dict, argv: list[str]) -> list[dict]:
         i += 1
     diffs = []
     if script and norm(script).casefold() != owner["script"].casefold():
-        diffs.append({"switch": "скрипт", "owner": owner["script"], "launcher": norm(script)})
+        diffs.append({"switch": Msg('script'), "owner": owner["script"], "launcher": norm(script)})
 
     def same(a, b) -> bool:
         if isinstance(a, str) and isinstance(b, str) and (os.sep in a or os.sep in b or ":" in a):
@@ -357,15 +358,15 @@ def owner_launch(ctx) -> dict:
             text = f.read(65536)
     except OSError as err:
         return {"found": True, "path": path, "differences": [], "same": None,
-                "error": f"не читается: {err.strerror or err}"}
+                "error": tr('cannot be read: {0}', (err.strerror or err))}
     owner = parse_owner_cmd(text, os.path.dirname(path))
     if owner is None:
         return {"found": True, "path": path, "differences": [], "same": None,
-                "error": "в нём нет запуска scripts\\play-d3d12.ps1"}
+                "error": Msg('it does not launch scripts\\play-d3d12.ps1')}
     config = ctx.module("config")
     if config is None or not hasattr(config, "profile_command"):
         return {"found": True, "path": path, "words": owner["words"], "differences": [], "same": None,
-                "error": "раздел «Графика» не загрузился"}
+                "error": Msg('the "Graphics" section did not load')}
     try:
         argv = config.profile_command(ctx, REFERENCE_PROFILE, game=owner["switches"].get("-Game"))
     except ApiError as err:
@@ -416,20 +417,20 @@ def folders(ctx, caps: dict | None = None) -> list[dict]:
     data = ctx.data_root()
     kinds = {d.get("drive"): d.get("kind") for d in ((caps or {}).get("drives") or []) if isinstance(d, dict)}
     rows = [
-        ("data", "Папка данных (-Data)", data, "data", "кэши и сохранения рантайма"),
-        ("cache", "Кэш шейдеров и конвейеров (cache-2)", os.path.join(data, "cache-2"), "cache",
-         "LEONIDA_CACHE_DIR: переведённые шейдеры, конвейеры (PSO), картинки"),
-        ("pipelines", "Конвейеры (cache-2\\pipelines)", os.path.join(data, "cache-2", "pipelines"), "cache",
-         "часть кэша шейдеров: собранные конвейеры"),
-        ("saves", "Сохранения (data)", os.path.join(data, "data"), "saves", "LEONIDA_DATA_DIR"),
-        ("old_cache", "Старый кэш (cache)", os.path.join(data, "cache"), "data",
-         "кэш до смены рендерера: рантайм его не читает (play-d3d12.ps1)"),
-        ("quarantine", "Карантин кэша", os.path.join(data, "cache-quarantine"), "quarantine",
-         "файлы, отложенные лаунчером"),
-        ("logs", "Журналы", core.logs_dir(), "logs", "%LOCALAPPDATA%\\Leonida\\logs"),
-        ("captures", "Захваты кадров (F9)", core.captures_dir(), "captures", "%LOCALAPPDATA%\\Leonida\\captures"),
-        ("dxcache", "Кэш драйвера NVIDIA", os.path.join(core.local_data_dir(), "NVIDIA", "DXCache"), "dxcache",
-         "общий кэш драйвера: лаунчер его только показывает и никогда не трогает"),
+        ("data", Msg('Data folder (-Data)'), data, "data", Msg('runtime caches and saves')),
+        ("cache", Msg('Shader and pipeline cache (cache-2)'), os.path.join(data, "cache-2"), "cache",
+         Msg('LEONIDA_CACHE_DIR: translated shaders, pipelines (PSO), pictures')),
+        ("pipelines", Msg('Pipelines (cache-2\\pipelines)'), os.path.join(data, "cache-2", "pipelines"), "cache",
+         Msg('part of the shader cache: built pipelines')),
+        ("saves", Msg('Saves (data)'), os.path.join(data, "data"), "saves", "LEONIDA_DATA_DIR"),
+        ("old_cache", Msg('Old cache (cache)'), os.path.join(data, "cache"), "data",
+         Msg('the cache from before the renderer change: the runtime does not read it (play-d3d12.ps1)')),
+        ("quarantine", Msg('Cache quarantine'), os.path.join(data, "cache-quarantine"), "quarantine",
+         Msg('files set aside by the launcher')),
+        ("logs", Msg('Logs'), core.logs_dir(), "logs", "%LOCALAPPDATA%\\Leonida\\logs"),
+        ("captures", Msg('Frame captures (F9)'), core.captures_dir(), "captures", "%LOCALAPPDATA%\\Leonida\\captures"),
+        ("dxcache", Msg('NVIDIA driver cache'), os.path.join(core.local_data_dir(), "NVIDIA", "DXCache"), "dxcache",
+         Msg("the driver's shared cache: the launcher only shows it and never touches it")),
     ]
     out = []
     for key, label, path, opener, note in rows:
@@ -476,10 +477,8 @@ def game_report(ctx, game: str | None = None, full: bool = True) -> dict:
     if found:
         check = manifest_check(found["files"], game)
         matched = check["present"] == check["total"]
-        verdict = (f"совпадает с манифестом {found['version']}: {check['present']} из {check['total']} файлов, "
-                   "имена и размеры" if matched else
-                   f"не совпадает с манифестом {found['version']}: нет {check['missing_count']}, другой размер у "
-                   f"{check['wrong_count']} (полная проверка SHA-256 — страница «Инструменты»)")
+        verdict = (tr('matches manifest {0}: {1} of {2} files, names and sizes', (found['version']), (check['present']), (check['total'])) if matched else
+                   tr('does not match manifest {0}: {1} missing, {2} with a different size (the full SHA-256 check is on the "Tools" page)', (found['version']), (check['missing_count']), (check['wrong_count'])))
         report["version"] = dict(check, manifest=found["version"], file=found.get("file"), matched=matched,
                                  verdict=verdict)
     return report
@@ -500,9 +499,7 @@ def launch_problems(ctx, skip_disk: bool = False) -> list[str]:
         problems.append(problem)
     place = None if skip_disk else disk(os.path.join(data, "cache-2"))
     if place and place["free_gb"] < CACHE_STOP_GB:
-        problems.append(f"На диске {place['drive']} (кэш шейдеров) свободно {place['free_gb']} ГБ — меньше "
-                        f"{CACHE_STOP_GB:g} ГБ: скрипт запуска не стартует (освободите место или выберите другую "
-                        "папку данных).")
+        problems.append(tr('Drive {0} (shader cache) has {1} GB free — less than {2:g} GB: the launch script will not start (free up space or choose another data folder).', (place['drive']), (place['free_gb']), (CACHE_STOP_GB)))
     return problems
 
 
@@ -511,17 +508,14 @@ def warnings(ctx, caps: dict | None = None) -> list[str]:
     data = ctx.data_root()
     place = disk(os.path.join(data, "cache-2"))
     if place and CACHE_STOP_GB <= place["free_gb"] < CACHE_LOW_GB:
-        out.append(f"На диске {place['drive']} (кэш шейдеров) свободно {place['free_gb']} ГБ: мало — первый запуск "
-                   "пишет около 1,5 ГБ кэша и больше с каждым новым местом (start-checks.ps1).")
+        out.append(tr('Drive {0} (shader cache) has {1} GB free: that is little — the first launch writes about 1.5 GB of cache and more with each new place (start-checks.ps1).', (place['drive']), (place['free_gb'])))
     kinds = {d.get("drive"): d.get("kind") for d in ((caps or {}).get("drives") or []) if isinstance(d, dict)}
-    for what, path in (("игра", ctx.game_dir()), ("кэш шейдеров", os.path.join(data, "cache-2"))):
+    for what, path in ((Msg('game'), ctx.game_dir()), (Msg('shader cache'), os.path.join(data, "cache-2"))):
         drive = drive_of(path) if path else ""
         if drive and kinds.get(drive) == "hdd":
-            out.append(f"{what.capitalize()} на жёстком диске {drive} (HDD): мир будет подгружаться с задержками. "
-                       "Лучше SSD или NVMe.")
+            out.append(tr('{0} on hard disk {1} (HDD): the world will load with delays. An SSD or NVMe is better.', (what.capitalize()), (drive)))
     if os.path.isdir(os.path.join(data, "cache")):
-        out.append("В папке данных лежит старый кэш (cache\\) — рантайм его не читает: его можно убрать в карантин "
-                   "кнопкой «Убрать старый кэш».")
+        out.append(Msg('The data folder holds the old cache (cache\\) — the runtime does not read it: it can be quarantined with the "Remove old cache" button.'))
     return out
 
 
@@ -549,7 +543,7 @@ def _migrate_1_to_2(ctx) -> list[str]:
     if isinstance(data, dict) and data.get("version", 1) == 1:
         data = dict(data, version=2, migrated_from=1)
         common.write_json_file(path, data)
-        done.append("config.json: версия 1 → 2")
+        done.append(Msg('config.json: version 1 → 2'))
     return done
 
 
@@ -569,8 +563,7 @@ def migrate(ctx, now: float | None = None) -> dict:
     current = stored.get("format") if isinstance(stored.get("format"), int) else (1 if own else FORMAT)
     note = {"format": current, "known": FORMAT, "backup": None, "done": [], "error": None}
     if current > FORMAT:
-        note["error"] = (f"Настройки записаны более новой версией лаунчера (формат {current}, этот знает "
-                         f"{FORMAT}): они не переписываются.")
+        note["error"] = (tr('The settings were written by a newer launcher version (format {0}, this one knows {1}): they are not rewritten.', (current), (FORMAT)))
         return note
     if current == FORMAT:
         if not stored:
@@ -616,7 +609,7 @@ def _tree_size(path: str, progress=None) -> tuple[int, int]:
             total += info.st_size
             files += 1
             if progress is not None and files % 500 == 0:
-                progress(None, None, f"{files} файлов…")
+                progress(None, None, tr('{0} files…', (files)))
     return total, files
 
 
@@ -639,23 +632,23 @@ def start_cache_sizes(ctx) -> dict:
         out["free_gb"] = place["free_gb"] if place else None
         return out
 
-    return {"job": ctx.jobs.start("install-cache-sizes", work, title="Размер кэша шейдеров")}
+    return {"job": ctx.jobs.start("install-cache-sizes", work, title=Msg('Shader cache size'))}
 
 
 def start_old_cache(ctx, body: dict) -> dict:
     """<data>\\cache (the renderer's cache of before; the runtime reads cache-2) into
     <data>\\cache-quarantine\\old-cache-<time>: one rename on the same drive, nothing erased."""
     if body.get("confirm") is not True:
-        raise ApiError("Перенос старого кэша не подтверждён.", status=400)
-    _require_quiet(ctx, "убрать старый кэш")
+        raise ApiError(Msg('Moving the old cache was not confirmed.'), status=400)
+    _require_quiet(ctx, Msg('remove the old cache'))
     data = ctx.data_root()
     source = os.path.join(data, "cache")
     if not os.path.isdir(source) or os.path.islink(source):
-        raise ApiError("Старого кэша (cache\\) в папке данных нет.", status=404)
+        raise ApiError(Msg('There is no old cache (cache\\) in the data folder.'), status=404)
     target = os.path.join(data, "cache-quarantine", time.strftime("old-cache-%Y%m%d-%H%M%S"))
 
     def work(progress):
-        progress(None, None, "Перенос в карантин кэша…")
+        progress(None, None, Msg('Moving to the cache quarantine…'))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         os.replace(source, target)
         ctx.changed("install")
@@ -663,7 +656,7 @@ def start_old_cache(ctx, body: dict) -> dict:
 
     if not ctx.can_run:
         return dict(common.preview(["move", source, target]))
-    return {"job": ctx.jobs.start("install-old-cache", work, title="Старый кэш — в карантин")}
+    return {"job": ctx.jobs.start("install-old-cache", work, title=Msg('Old cache to quarantine'))}
 
 
 def _same_volume(a: str, b: str) -> bool:
@@ -677,11 +670,11 @@ def move_data(ctx, source: str, target: str, progress) -> dict:
     `target`. Raises ApiError with the reason; on a failed copy the copy is left in `target` and nothing else moved."""
     source, target = norm(source), norm(target)
     if source.casefold() == target.casefold():
-        raise ApiError("Это та же папка.")
+        raise ApiError(Msg('It is the same folder.'))
     if (target + os.sep).casefold().startswith((source + os.sep).casefold()):
-        raise ApiError("Новую папку нельзя выбрать внутри старой.")
+        raise ApiError(Msg('The new folder cannot be inside the old one.'))
     if os.path.isdir(target) and os.listdir(target):
-        raise ApiError(f"Папка {target} не пуста: выберите пустую или новую.")
+        raise ApiError(tr('Folder {0} is not empty: choose an empty or new one.', (target)))
     problem = data_problem(target)
     if problem:
         raise ApiError(problem)
@@ -696,8 +689,7 @@ def move_data(ctx, source: str, target: str, progress) -> dict:
         need, count = _tree_size(source, progress)
         place = disk(target)
         if place and place["free_gb"] * 1024 ** 3 < need + MOVE_KEEP_FREE_GB * 1024 ** 3:
-            raise ApiError(f"На диске {place['drive']} свободно {place['free_gb']} ГБ, а папке данных нужно "
-                           f"{gb(need)} ГБ и ещё {MOVE_KEEP_FREE_GB:g} ГБ запаса.")
+            raise ApiError(tr('Drive {0} has {1} GB free, and the data folder needs {2} GB plus {3:g} GB of headroom.', (place['drive']), (place['free_gb']), (gb(need)), (MOVE_KEEP_FREE_GB)))
         copied = [0]
 
         def copy(src, dst):
@@ -715,8 +707,7 @@ def move_data(ctx, source: str, target: str, progress) -> dict:
                 copy(src, dst)
         got, got_count = _tree_size(target)
         if (got, got_count) != (need, count):
-            raise ApiError(f"Копия не совпала с папкой данных ({got_count} файлов из {count}): старая папка "
-                           "оставлена как есть, launcher.json не изменён.", status=500)
+            raise ApiError(tr('The copy did not match the data folder ({0} files of {1}): the old folder was left as it is, launcher.json was not changed.', (got_count), (count)), status=500)
         aside = source.rstrip("\\/") + time.strftime(".old-%Y%m%d-%H%M%S")
         os.replace(source, aside)
     ctx.update_settings(data_dir=target)
@@ -726,15 +717,15 @@ def move_data(ctx, source: str, target: str, progress) -> dict:
 
 def start_move_data(ctx, body: dict) -> dict:
     if body.get("confirm") is not True:
-        raise ApiError("Перенос папки данных не подтверждён.", status=400)
-    _require_quiet(ctx, "перенести папку данных")
+        raise ApiError(Msg('Moving the data folder was not confirmed.'), status=400)
+    _require_quiet(ctx, Msg('move the data folder'))
     source = ctx.data_root()
-    chosen = ctx.pick_folder("Новая папка данных (кэши и сохранения)", os.path.dirname(source))
+    chosen = ctx.pick_folder(Msg('New data folder (caches and saves)'), os.path.dirname(source))
     if not chosen:
         return {"chosen": False}
     return {"chosen": True, "job": ctx.jobs.start("install-move-data",
                                                   lambda progress: move_data(ctx, source, chosen, progress),
-                                                  title="Перенос папки данных")}
+                                                  title=Msg('Moving the data folder'))}
 
 
 # ---------------------------------------------------------------- answers
@@ -753,7 +744,7 @@ def overview(ctx) -> dict:
             describe = None
     problems = launch_problems(ctx)
     if describe and describe.get("preset_problem"):
-        problems.append(f"Профиль «{describe.get('profile_name')}»: {describe['preset_problem']}.")
+        problems.append(tr('Profile "{0}": {1}.', (describe.get('profile_name')), (describe['preset_problem'])))
     with _lock:
         note = _format_note.get(id(ctx))
         found = _detected.get(id(ctx))
@@ -797,12 +788,12 @@ def _use(ctx, body: dict) -> dict:
         found = _detected.get(id(ctx))
     items = (found or {}).get(what) or []
     if index >= len(items):
-        raise ApiError("Такого найденного места нет: запустите поиск ещё раз.", status=404)
+        raise ApiError(Msg('There is no such found place: run the search again.'), status=404)
     path = items[index]["path"]
     if what == "game_dir":
         problem = game_problem(path)
     else:
-        ctx.require_no_game("сменить папку данных")
+        ctx.require_no_game(Msg('change the data folder'))
         problem = data_problem(path)
     if problem:
         raise ApiError(problem)
@@ -838,11 +829,11 @@ def start(ctx) -> None:
     except Exception as err:   # a settings folder that cannot be written: said on the page, the launcher goes on
         traceback.print_exc()
         note = {"format": None, "known": FORMAT, "backup": None, "done": [],
-                "error": f"Формат настроек не обновлён: {type(err).__name__}: {err}"}
+                "error": tr('The settings format was not updated: {0}: {1}', (type(err).__name__), (err))}
     with _lock:
         _format_note[id(ctx)] = note
     if note.get("backup"):
-        ctx.log(f"Настройки лаунчера переведены в формат {FORMAT}; копия прежних: {note['backup']}")
+        ctx.log(tr('Launcher settings converted to format {0}; copy of the previous ones: {1}', (FORMAT), (note['backup'])))
 
 
 def stop(ctx) -> None:

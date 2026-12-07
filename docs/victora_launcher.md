@@ -2,8 +2,8 @@
 
 A second front end for the port, beside the Tkinter launcher of [launcher.md](launcher.md): a local web page in an
 app window, with a navigation rail on the left and ten pages (Играть, Графика, Управление, Моды, Сохранения,
-Мониторинг, Инструменты, Хранилище, Настройки, О лаунчере). Its interface is Russian; this page, the code and its
-comments are English. It is an unofficial, independent project: not made, endorsed or supported by the game's
+Мониторинг, Инструменты, Хранилище, Настройки, О лаунчере). Its interface is English by default, with Russian to
+choose in Settings; this page, the code and its comments are English. It is an unofficial, independent project: not made, endorsed or supported by the game's
 publisher, and it contains none of the game. It runs your own copy of the Xbox Series build through the Leonida
 Continued runtime (`d3d12/`), started by `scripts/play-d3d12.ps1`.
 
@@ -41,12 +41,75 @@ fetched.
 | `--no-run` | preview: nothing is ever started (no game, no script, no dialog, no Explorer); handlers answer what they would run |
 | `--stay` | keep serving after the window closed |
 | `--settings-dir DIR` | a settings folder of its own (tests): `launcher.json` lives there and starts with a data and a mods folder inside it, so nothing of yours is touched |
-| `--repo DIR` | the checkout whose scripts and builds are meant (default: this one) |
+| `--runtime PATH` | a runtime to add and make active: a Leonida package or checkout, a VIctory checkout, or a runtime `.exe` (alias `--repo`; see [Runtimes](#runtimes)) |
 
 Without `--port`, `--no-window`, `--no-run` and `--settings-dir`, a second start opens the window of the launcher
 that already runs instead of starting another (`%LOCALAPPDATA%\Leonida\victora-launcher.json`).
 
 Standard library only (Python 3.12+, `python -I`), plain ES modules and CSS with no build step and no framework.
+
+## Runtimes
+
+The launcher ships no runtime of its own. A **runtime** is what starts the game: a build of Leonida or VIctory, or
+of a compatible fork. `backend\runtimes.py` finds, identifies, checks and remembers them, and the Settings page's
+first section, «Runtime», lists them (`web\js\pages\runtimes-section.js`). One is active; the next start goes
+through it. Switching is one click and needs no reinstall.
+
+**Architectures (adapters).** Each kind of runtime has an adapter that detects it, identifies its build, checks it
+and builds its launch command:
+
+| Adapter | What it is | Started as | Launcher features |
+| --- | --- | --- | --- |
+| `leonida-script` | a Leonida package or checkout: `scripts\play-d3d12.ps1` and `d3d12\target\{play,diag,release}\leonida.exe` | Windows PowerShell (full path, never from PATH) `-File play-d3d12.ps1` with the Graphics page's switches | all: graphics settings, shader preparation, live status, presets |
+| `victory-script` | a VIctory checkout: `scripts\play.ps1` and `target\{diag,release}\victory.exe` | PowerShell 7 `-File play.ps1 -Exe <game exe> -Console <console>` | the script picks its own settings |
+| `victory-cli` | one VIctory-family executable (a release or fork build) | `<exe> run <game exe> --console <series-s|series-x> --execute`, with the `VICTORY_*` settings of the `.cmd` beside it | its own settings |
+| `leonida-cli` | a Leonida executable without its launch script | the same command line, `LEONIDA_CACHE_DIR` and `LEONIDA_DATA_DIR` in the data folder | built-in defaults |
+
+A launch script older or newer than the launcher may lack some of the switches the Graphics page passes: those are
+left out of the command and named, in the runtime's limits and in the launch log.
+
+**A file name decides nothing.** Nothing found is ever run while it is checked; the files are only read:
+
+- the PE header: a 64-bit x64 Windows program (a 32-bit build, a text file named `.exe`, a shortcut are refused);
+- the words of the runtime's command line in the file (the `run` subcommand's help, `--execute`, the console names)
+  and the settings prefix of its family (`VICTORY_`, `LEONIDA_`): a renamed Windows program or a library test binary
+  named `leonida*.exe` is unsupported;
+- every DLL of its import table, beside it or in Windows (a missing Visual C++ runtime is named with what to install);
+- for a script runtime: the script's `param()` block (the switches the launcher needs), a build of the runtime, and
+  PowerShell (Windows PowerShell 5.1 for Leonida, PowerShell 7 for VIctory's scripts);
+- the game folder before a start: `game_scarlett_master.exe` there and a 64-bit Windows executable.
+
+**Identity.** Kind, version (the `Cargo.toml` version of a checkout, else the executable's FileVersion), build
+(`play`, `diag`, `release`, or the executable's name), git commit (read from `.git` without git), SHA-256 of the
+executable (kept with its size and time, so an unchanged file is not read again), and the `.cmd` its settings come
+from.
+
+**Status.** *Supported*: every launcher setting reaches it. *Partially supported*: it starts the game, and what does
+not apply is listed. *Unsupported*: it cannot start the game; each reason comes with what to do. An unsupported
+runtime is never made active.
+
+**Where runtimes come from.** Nothing is looked for without the user asking, except the launcher's own two places:
+
+- the `runtime` folder beside the launcher (a package may bring one), and the checkout the launcher sits in;
+- «Add folder…» and «Add executable…» (Windows' own dialogs);
+- «Scan a folder…» (that folder, five levels down) and «Scan drives» (each fixed drive's root and, three levels
+  down, folders whose names hold gta, leonida, victory, victora, recomp, runtime or vice; system folders,
+  `node_modules`, `.git` and build output are skipped; it stops after 45 s or 60,000 folders);
+- `--runtime PATH` (alias `--repo`) at start: added and made active.
+
+**Remembered** in `runtimes.json` in the launcher's settings folder, with the active one. A runtime is checked again
+when the list is shown in another language or by newer checks, with «Check again», and before every start (the
+preflight). When the active one is a Leonida checkout, the launcher looks for its builds and DLSS files there.
+
+**A start.** `runner.play` asks `runtimes.launch_plan`: the preflight names the stage that stops a start (runtime,
+game) with what to do, as `409` with `stage` and `problems`; else the adapter's command, its working folder (the
+runtime's own) and its environment. A failure to start names the program, the folder and the Windows error, and the
+exit codes Windows uses for a missing DLL, a wrong architecture or a failed initialisation are said in words.
+
+Routes: `GET /api/runtimes/list`, `GET /api/runtimes/preflight[?prepare=1]`, `POST /api/runtimes/add {kind:
+folder|file}`, `scan {where: drives|folder}` (a job, `runtimes-scan`), `activate {id}`, `recheck {id?}`, `forget
+{id}`, `open-folder {id}`. The diagnostics report names the active runtime (kind, status, version, build, commit,
+SHA-256 prefix, problems and limits) and writes runtime folders as `<runtime folder>`.
 
 ## Architecture
 
@@ -315,11 +378,14 @@ home folder as `~`, and leaves out the line of the programs that run on this PC.
   notification while the launcher's window is minimised or in the background. That one needs the permission of the
   window's browser, asked with «Разрешить» (the page shows what the browser says: allowed, refused, or not asked);
   each start of the launcher has an address of its own, so the browser may ask again.
-- **Язык**: one line, «Интерфейс: русский»: the launcher has one language.
+- **Runtime** (first): the runtimes the launcher knows, each with its status, identity, problems and limits; see
+  [Runtimes](#runtimes).
+- **Язык**: English (the default) or Russian. The page reloads in the language chosen; the backend's texts follow
+  it at once (`appearance.json`, `language`).
 
 ### О лаунчере (About)
 
-The emblem and wordmark, the launcher's version (`appearance.VERSION`, 1.0.0), the checkout's commit and its date,
+The emblem and wordmark, the launcher's version (`appearance.VERSION`, 1.1.0), the checkout's commit and its date,
 the runtime's builds (`d3d12\target\play` and `diag`: when built, size, the features of `built-with.txt`), whether
 NVIDIA's DLSS files are in place, the package manifest, Python and Windows; what the launcher is and is not; the
 credits, read at run time: first the original Leonida project by NotRexed and contributors (the Credits of
@@ -387,6 +453,7 @@ python -I tests\test_victora_integration.py   # the whole launcher in preview mo
 python -I tests\test_victora_server.py        # the server and backend\common.py (security, envelope, events, jobs)
 python -I tests\test_victora_appearance.py    # Settings and About: prefs, pictures, folders, about data, HTTP routes
 python -I tests\test_victora_install.py      # Installation and Hardware: folders, detection, format, capabilities
+python -I tests\test_victora_runtimes.py     # the runtime provider: adapters, checks, statuses, registry, scan
 python -I tests\test_victora_<area>.py        # each other part's own file (config, runner, hardware, controls, ...)
 node --input-type=module --check < launcher\victora\web\js\pages\settings.js   # syntax of a page module
 python -I launcher\victora\server.py --no-run --no-window --port 8791          # a preview to look at, starts nothing
@@ -395,7 +462,7 @@ python -I launcher\victora\server.py --no-run --no-window --port 8791          #
 `tests\test_victora_integration.py` starts `server.py` itself (`--no-run`, a temp settings folder with a made-up game
 folder, mods and saves, a free port), checks that the page and every file it, its CSS and the fourteen page modules name
 are served, that each page module is there and linked (and passes `node --check` when Node.js is installed), that
-`/api/state` names all nine backend modules "ok", then calls every route of every module (the backend's own route
+`/api/state` names all ten backend modules "ok", then calls every route of every module (the backend's own route
 table: a new route without a call in the sweep fails the test) and checks the envelope, the status expected, no 5xx,
 jobs that end without an internal error, the controls' and the mods folder's variables in config's `-MoreText`, the
 runner's preview command equal to config's, and no traceback on the server's console. It never confirms a clean-up of

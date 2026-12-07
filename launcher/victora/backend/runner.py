@@ -69,19 +69,20 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 # The stages of a start as the Play page shows them, in order: the scripts' "@leonida stage=<id>".
-STAGES = (("check", "Проверка"), ("build", "Сборка"), ("shaders", "Кэш шейдеров"),
-          ("pipelines", "Сборка шейдеров"), ("start", "Запуск"), ("run", "Игра"))
+STAGES = (("check", Msg('Check', 1)), ("build", Msg('Build')), ("shaders", Msg('Shader cache')),
+          ("pipelines", Msg('Shader build')), ("start", Msg('Launch')), ("run", Msg('Game')))
 STAGE_IDS = tuple(stage for stage, _title in STAGES)
 STAGE_TITLES = dict(STAGES)
 STAGE_NOTES = {
-    "check": "Проверка файлов игры, памяти и места на дисках.",
-    "build": "Сборка рантайма: в первый раз несколько минут.",
-    "shaders": "Проверка кэша переведённых шейдеров.",
-    "pipelines": "Сборка шейдеров (конвейеров PSO) до появления окна игры.",
-    "start": "Запуск игры.",
-    "run": "Игра запущена.",
+    "check": Msg('Checking game files, memory and drive space.'),
+    "build": Msg('Runtime build: several minutes the first time.'),
+    "shaders": Msg('Checking the cache of translated shaders.'),
+    "pipelines": Msg('Building shaders (PSO pipelines) before the game window appears.'),
+    "start": Msg('Launching the game.'),
+    "run": Msg('The game is running.'),
 }
 MARK = "@leonida "
 LINES_KEPT = 4000           # lines of a start's own output kept (for the memory report and the last error)
@@ -93,19 +94,27 @@ AFTER_GAME_S = 15.0         # seconds the script is given to read the run's end 
 STATUS_EVERY_S = 1.0        # how often the status file is read while the game runs
 STATUS_FRESH_S = 10.0       # a status file not rewritten for this long is not a running game's
 STALE_FRAME_S = 2.0         # no new frame for this long: the page says so
-MENUS = "заставки и меню (не FPS игры)"
+MENUS = Msg('cutscenes and menus (not game FPS)')
 
 # Russian words for leonida.exe's own exit codes (core.EXIT_NAMES has them in English).
-EXIT_WORDS = {0xC0000409: "аварийный выход (fast fail)", 0xC0000005: "нарушение доступа к памяти",
-              0xC00000FD: "переполнение стека", 0xC0000017: "не хватило памяти",
-              0xC000012D: "достигнут предел выделяемой памяти (commit)", 0xC0000374: "повреждение кучи",
-              0x80000003: "точка останова", 0xE06D7363: "необработанное исключение C++",
-              3: "аварийное прерывание (abort)", 101: "паника рантайма (panic)"}
+EXIT_WORDS = {0xC0000409: Msg('emergency exit (fast fail)'), 0xC0000005: Msg('memory access violation'),
+              0xC00000FD: Msg('stack overflow'), 0xC0000017: Msg('out of memory'),
+              0xC000012D: Msg('the commit limit was reached'), 0xC0000374: Msg('heap corruption'),
+              0x80000003: Msg('breakpoint'), 0xE06D7363: Msg('unhandled C++ exception'),
+              3: Msg('abnormal termination (abort)'), 101: Msg('runtime panic')}
+# Codes that say the runtime did not start at all, and why.
+START_CODES = {
+    0xFFFD0000: Msg('PowerShell could not open the launch script: the script path is wrong or the file is missing. Choose the runtime again in Settings → Runtime'),
+    0xC0000135: Msg('A DLL the runtime needs is missing: install the Microsoft Visual C++ Redistributable (x64) or put the runtime package\'s DLLs next to its executable'),
+    0xC000007B: Msg('The runtime or one of its DLLs is not a 64-bit program'),
+    0xC0000139: Msg('A DLL beside the runtime is of another version than the runtime expects'),
+    0xC0000142: Msg('Windows could not initialise the runtime (a DLL failed to load)'),
+}
 TONES = {"ok": "ok", "closed": "ok", "prepared": "ok", "early": "warn", "no-frame": "warn", "not-started": "bad",
          "crashed": "bad", "fatal-log": "bad"}
 # What a long frame stood for (the status file's long_frames.by_cause), for the page.
-CAUSES = {"pipelines": "Сборка шейдеров", "memory": "Память (подкачка)",
-          "submitting_thread": "Поток отправки (CPU)", "card": "Видеокарта", "title": "Сама игра"}
+CAUSES = {"pipelines": Msg('Shader build'), "memory": Msg('Memory (page file)'),
+          "submitting_thread": Msg('Submit thread (CPU)'), "card": Msg('Graphics card'), "title": Msg('The game itself')}
 
 
 # ---------------------------------------------------------------- small helpers
@@ -178,20 +187,22 @@ def exit_text(code: int) -> str:
     """What an exit code means when the scripts gave no verdict (core.describe_exit says it in English)."""
     code &= 0xFFFFFFFF
     if code == 0:
-        return "Завершено (код 0)"
+        return Msg('Finished (code 0)')
+    if code in START_CODES:
+        return tr('{0} (0x{1:08X})', START_CODES[code], code)
     if code == 75:
-        return "Не запущено: не хватает памяти (код 75)"
+        return Msg('Not launched: not enough memory (code 75)')
     if code == 70:
-        return "Завершение с фатальной ошибкой в журнале (код 70)"
+        return Msg('Ended with a fatal error in the log (code 70)')
     if code == 76:
-        return "Игра закрылась рано: запуск не состоялся (код 76)"
+        return Msg('The game closed early: the launch did not happen (code 76)')
     if code == 2:
-        return "Запуск отклонён (код 2): причина в журнале запуска"
+        return Msg('Launch rejected (code 2): the reason is in the launch log')
     if code in EXIT_WORDS:
-        return f"Аварийное завершение: {EXIT_WORDS[code]} (0x{code:08X})"
+        return tr('Crashed: {0} (0x{1:08X})', (EXIT_WORDS[code]), (code))
     if code >= 0x80000000:
-        return f"Аварийное завершение (0x{code:08X})"
-    return f"Завершено с кодом {code}"
+        return tr('Crashed (0x{0:08X})', (code))
+    return tr('Finished with code {0}', (code))
 
 
 def russian_text(text: str, core=None, code: int | None = None) -> str:
@@ -205,7 +216,15 @@ def russian_text(text: str, core=None, code: int | None = None) -> str:
         words = EXIT_WORDS.get(code & 0xFFFFFFFF)
         if english and words and english in text:
             text = text.replace(english, words)
-    return re.sub(r"(?<=\d)\.(?=\d)", ",", text)
+    return re.sub(r"(?<=\d)\.(?=\d)", ",", text) if common.language() == "ru" else text
+
+
+def output_tail(lines: list[str], count: int = 3, limit: int = 400) -> str:
+    """The last lines a runtime wrote (its stderr is in its output), for a start that ended badly without the
+    scripts naming an error."""
+    kept = [line.strip() for line in lines if isinstance(line, str) and line.strip()][-count:]
+    text = " | ".join(kept)
+    return text if len(text) <= limit else "…" + text[-limit:]
 
 
 def outcome(core, verdict: str, code: int, status: dict | None, stop: dict | None = None,
@@ -222,14 +241,13 @@ def outcome(core, verdict: str, code: int, status: dict | None, stop: dict | Non
     if stop:
         how = stop.get("how")
         if how == "force":
-            text, tone = (f"Остановлено принудительно: окно игры не закрылось за {int(STOP_GRACE_S)} с, процесс "
-                          "завершён (часть скомпилированных конвейеров могла не сохраниться)"), "warn"
+            text, tone = (tr('Stopped forcibly: the game window did not close within {0} s, the process was ended (some compiled pipelines may not have been saved)', (int(STOP_GRACE_S)))), "warn"
         elif how == "before-game":
-            text, tone = "Остановлено до запуска игры", "info"
+            text, tone = Msg('Stopped before the game launched'), "info"
         elif how == "no-window":
-            text, tone = "Остановлено: окна игры не нашлось, процесс завершён", "warn"
+            text, tone = Msg('Stopped: no game window was found, the process was ended'), "warn"
         else:
-            text, tone = "Остановлено: окно игры закрыто из лаунчера", "ok"
+            text, tone = Msg('Stopped: the game window was closed from the launcher'), "ok"
         if frames:
             text += f"; {frames}"
         fine = how != "force"
@@ -242,7 +260,7 @@ def outcome(core, verdict: str, code: int, status: dict | None, stop: dict | Non
         tone = "info" if code == 0 else ("warn" if code == 75 else "bad")
         fine = code == 0
     if not fine:
-        error_line = core.last_error_line(lines)
+        error_line = core.last_error_line(lines) or output_tail(lines)
     if code == 75 and not stop:
         report = core.memory_report(lines)
     return {"verdict": verdict or None, "text": text, "tone": tone, "fine": fine, "error_line": error_line,
@@ -266,7 +284,7 @@ def status_view(status: dict, now_ms: float | None = None) -> dict:
         "fps": fps,
         "scene_fps": fps if scene else None,
         "menus_fps": None if scene else fps,
-        "label": "сцена" if scene else MENUS,
+        "label": Msg('scene') if scene else MENUS,
         "age_s": round(age, 1) if age is not None else None,
         "stale": age is not None and age > 5.0,
         "frame_stale_s": round(frame_age / 1000.0, 1) if frame_age is not None and frame_age >= STALE_FRAME_S * 1000
@@ -547,12 +565,27 @@ def _taskkill(pid: int) -> None:
             pass
 
 
+def start_error(command: list, cwd: str, err: OSError) -> str:
+    """Why Windows did not start the runtime's command, in words, with what to do."""
+    program = str(command[0]) if command else "?"
+    code = getattr(err, "winerror", None)
+    if code == 267 or (not os.path.isdir(cwd or "")):
+        return tr('Could not start the runtime: its folder does not exist ({0}). Choose the runtime again in Settings → Runtime.', cwd)
+    if code == 2 or isinstance(err, FileNotFoundError):
+        return tr('Could not start the runtime: {0} was not found. Check that the file exists, or choose the runtime again in Settings → Runtime.', program)
+    if code == 5 or isinstance(err, PermissionError):
+        return tr('Could not start the runtime: access to {0} was denied (an antivirus or the file\'s permissions). Allow the file, then try again.', program)
+    if code == 193:
+        return tr('Could not start the runtime: {0} is not a 64-bit Windows program.', program)
+    return tr('Could not start the runtime ({0}): {1}', program, err.strerror or err)
+
+
 class Hooks:
     """What the supervisor does to the PC, replaceable in a test: start a process, find and close a window, ask
     whether a pid lives, end a tree, wait."""
 
     def __init__(self, core=None):
-        self.spawn = (lambda command, cwd: core.spawn(command, cwd)) if core is not None else None
+        self.spawn = (lambda command, cwd, env=None: core.spawn(command, cwd, env)) if core is not None else None
         self.stop_tree = (lambda process: core.stop_tree(process)) if core is not None else None
         self.find_windows = common.find_windows
         self.close_window = common.close_window
@@ -683,31 +716,38 @@ class Supervisor:
         prepare = common.arg_bool(body, "prepare_only", False)
         with self.lock:
             if self.busy():
-                raise ApiError("Подготовка шейдеров уже идёт: дождитесь её конца или остановите её."
+                raise ApiError(Msg('Shader preparation is already running: wait for it to end or stop it.')
                                if self.run.kind == "prepare" else
-                               "Игра уже запущена: закройте её или остановите из лаунчера.", status=409)
+                               Msg('The game is already running: close it or stop it from the launcher.'), status=409)
         job = self.busy_job()
         if job is not None:
-            raise ApiError(f"Сначала дождитесь конца задания «{job.get('title') or job.get('name')}» или отмените "
-                           "его.", status=409, job=job.get("id"))
+            raise ApiError(tr('First wait for the job "{0}" to end or cancel it.', (job.get('title') or job.get('name'))), status=409, job=job.get("id"))
         other = self.other_game()
         if other is not None:
-            raise ApiError(f"Игра уже запущена не из этого окна лаунчера (процесс {other['pid']}). Закройте её, "
-                           "прежде чем запускать снова.", status=409, pid=other["pid"])
+            raise ApiError(tr('The game is already running, not from this launcher window (process {0}). Close it before launching again.', (other['pid'])), status=409, pid=other["pid"])
         game = ctx.game_dir()
         if not game:
-            raise ApiError("Папка игры не выбрана: укажите её в настройках лаунчера.", status=400, need="game_dir")
+            raise ApiError(Msg('The game folder is not selected: set it in the launcher settings.'), status=400, need="game_dir")
         if not os.path.isdir(game):
-            raise ApiError(f"Папки игры нет: {game}. Укажите её заново.", status=400, need="game_dir")
+            raise ApiError(tr('The game folder does not exist: {0}. Set it again.', (game)), status=400, need="game_dir")
         if not ctx.core.game_exe_present(game):
-            raise ApiError(f"В папке игры нет {ctx.core.EXPECTED_EXE}: {game}. Укажите папку, где он лежит.",
+            raise ApiError(tr('The game folder has no {0}: {1}. Choose the folder where it is.', (ctx.core.EXPECTED_EXE), (game)),
                            status=400, need="game_dir")
         config = ctx.module("config")
         if config is None:
-            reason = ctx.module_errors.get("config", "не загружен")
-            raise ApiError(f"Раздел «Графика» не загрузился ({reason}): команду запуска не из чего собрать.",
+            reason = ctx.module_errors.get("config", Msg('not loaded'))
+            raise ApiError(tr('The "Graphics" section did not load ({0}): there is nothing to build the launch command from.', (reason)),
                            status=503)
-        command = config.play_command(ctx, prepare_only=prepare)
+        runtimes = ctx.module("runtimes")
+        if runtimes is not None:
+            # The active runtime's adapter builds the command (backend/runtimes.py); its preflight names the stage
+            # that stops a start (runtime, game) with what to do.
+            plan = runtimes.launch_plan(ctx, prepare)
+            command, cwd, env = plan["argv"], plan["cwd"], plan["env"]
+            if plan.get("dropped"):
+                ctx.log(tr('This runtime\'s launch script does not take {0}: left out.', " ".join(plan["dropped"])))
+        else:
+            command, cwd, env = config.play_command(ctx, prepare_only=prepare), ctx.repo, {}
         problems = install_problems(ctx, "-SkipMemoryCheck" in command)
         if problems:
             raise ApiError(" ".join(problems), status=400, problems=problems)
@@ -719,12 +759,18 @@ class Supervisor:
             return answer
         with self.lock:
             if self.busy():
-                raise ApiError("Запуск уже идёт.", status=409)
+                raise ApiError(Msg('A launch is already running.'), status=409)
             run = RunState(ctx.core, "prepare" if prepare else "play", command, describe, options)
             try:
-                process = self.hooks.spawn([str(word) for word in command], ctx.repo)
+                words = [str(word) for word in command]
+                process = self.hooks.spawn(words, cwd, env) if env else self.hooks.spawn(words, cwd)
             except OSError as err:
-                raise ApiError(f"Не удалось запустить PowerShell: {err.strerror or err}", status=500) from None
+                raise ApiError(start_error(command, cwd, err), status=500, stage="start",
+                               program=str(command[0]) if command else "", cwd=cwd) from None
+            if runtimes is not None and "status" not in (plan["runtime"].get("features") or ()):
+                # A runtime without the launch script's marks is the game itself: its process is the game's.
+                run.pid = getattr(process, "pid", None)
+                run._enter("run")
             self.run, self.process = run, process
             self.poll_stop = threading.Event()
         ctx.log("", "> " + " ".join(f'"{word}"' if " " in word else word for word in run.command))
@@ -853,7 +899,7 @@ class Supervisor:
         with self.lock:
             run, process = self.run, self.process
             if run is None or not run.active or process is None:
-                raise ApiError("Сейчас ничего не запущено.", status=409)
+                raise ApiError(Msg('Nothing is running now.'), status=409)
             if run.stop is not None:
                 return {"stopping": True, "already": True, "run": run.snapshot()}
             game = run.stage == "run" and run.pid is not None
@@ -894,7 +940,7 @@ class Supervisor:
                 for hwnd in windows:
                     asked = bool(hooks.close_window(hwnd)) or asked
             if asked:
-                ctx.log("Окну игры отправлена команда закрыться: игра сохраняет кэш конвейеров и выходит.")
+                ctx.log(Msg('The game window was told to close: the game saves the pipeline cache and exits.'))
                 deadline = hooks.clock() + STOP_GRACE_S
                 game_gone_at = None
                 while True:
@@ -913,8 +959,8 @@ class Supervisor:
             else:
                 how = "no-window" if game_alive() else "before-game"
             if how != "window":
-                ctx.log("Игра не закрылась за отведённое время: процесс завершён принудительно." if how == "force"
-                        else "Процесс запуска остановлен.")
+                ctx.log(Msg('The game did not close in the allotted time: the process was ended forcibly.') if how == "force"
+                        else Msg('The launch process was stopped.'))
             self._set_how(run, how, phase="forcing")
             try:
                 hooks.stop_tree(process)
@@ -948,10 +994,10 @@ class Supervisor:
     def restore_last_good(self, body: dict) -> dict:
         ctx = self.ctx
         if self.busy():
-            raise ApiError("Игра запущена: вернуть настройки можно, когда она закроется.", status=409)
+            raise ApiError(Msg('The game is running: the settings can be restored when it closes.'), status=409)
         good = self.last_good()
         if good is None:
-            raise ApiError("Рабочий профиль ещё не запомнен: он появляется после запуска, который дошёл до игры.",
+            raise ApiError(Msg('No working profile is remembered yet: it appears after a launch that reached the game.'),
                            status=404)
         config = ctx.module("config")
         setter = None
@@ -973,12 +1019,10 @@ class Supervisor:
                     "describe": _try(lambda: config.describe(ctx))}
         merged = ctx.core.with_last_good(ctx.settings())
         if merged is None and good["source"] == "core":
-            raise ApiError("Запомненный профиль не читается.", status=404)
+            raise ApiError(Msg('The remembered profile cannot be read.'), status=404)
         return {"restored": False, "last_good": good,
-                "message": "Раздел «Графика» не умеет принимать настройки обратно: выберите профиль "
-                           f"«{good.get('profile_name') or 'из записи'}» вручную." if good["source"] == "victora"
-                else "Профиль запомнен старым лаунчером Leonida в его настройках: в этом лаунчере выберите профиль "
-                     "вручную."}
+                "message": tr('The "Graphics" section cannot take settings back: select the "{0}" profile by hand.', (good.get('profile_name') or Msg('from the record'))) if good["source"] == "victora"
+                else Msg('The profile was remembered by the old Leonida launcher in its settings: select the profile by hand in this launcher.')}
 
     # ---- what the page reads
 
@@ -1031,7 +1075,7 @@ class Supervisor:
         hardware = ctx.module("hardware")
         describe, describe_error = None, None
         if config is None:
-            describe_error = "Раздел «Графика» не загрузился."
+            describe_error = Msg('The "Graphics" section did not load.')
         else:
             try:
                 describe = config.describe(ctx)
@@ -1051,13 +1095,13 @@ class Supervisor:
         game = settings.get("game_dir", "").strip()
         refusal = None
         if self.busy():
-            refusal = "Запуск уже идёт."
+            refusal = Msg('A launch is already running.')
         elif not game:
-            refusal = "Папка игры не выбрана."
+            refusal = Msg('The game folder is not selected.')
         elif not ctx.core.game_exe_present(game):
-            refusal = f"В папке игры нет {ctx.core.EXPECTED_EXE}."
+            refusal = tr('The game folder has no {0}.', (ctx.core.EXPECTED_EXE))
         elif config is None:
-            refusal = "Раздел «Графика» не загрузился."
+            refusal = Msg('The "Graphics" section did not load.')
         else:
             skip = bool(_try(lambda: "-SkipMemoryCheck" in config.play_command(ctx)))
             problems = install_problems(ctx, skip)
@@ -1094,7 +1138,7 @@ class Supervisor:
             last = self.last_run() or {}
             path = last.get("log_path") or ""
         if not path:
-            raise ApiError("Журнал игры ещё не записан: он появится после запуска.", status=404)
+            raise ApiError(Msg('The game log has not been written yet: it will appear after a launch.'), status=404)
         return self.ctx.open_file(path)
 
 

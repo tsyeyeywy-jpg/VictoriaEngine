@@ -186,7 +186,7 @@ class SchemaTests(unittest.TestCase):
     def test_numbers_are_written_as_the_scripts_take_them(self):
         self.assertEqual([config._num_text(v) for v in (0.4, 1.0, 0.0, -0.5, 0.85, 16, True, 0.6667)],
                          ["0.4", "1", "0", "-0.5", "0.85", "16", "true", "0.6667"])
-        self.assertEqual(config._num_text(-0.25, comma=True), "−0,25")
+        self.assertEqual(config._num_text(-0.25, comma=True), "−0.25")
 
 
 # ---------------------------------------------------------------- the command line
@@ -237,7 +237,7 @@ class CommandTests(Base):
             described = config.describe(self.ctx)
             self.assertIsNone(described["anisotropy"], title)
             self.assertIsNone(described["anisotropy_arg"], title)
-            self.assertIn("как в", described["anisotropy_text"], title)
+            self.assertIn("as in", described["anisotropy_text"], title)
             av = config.full_state(self.ctx)["availability"]["anisotropy"]
             self.assertIsNone(av["set_value"], title)
             # A value picked on purpose is written even then.
@@ -247,7 +247,7 @@ class CommandTests(Base):
         self.set("anisotropy", 0)
         argv = config.play_command(self.ctx)
         self.assertEqual(argv[argv.index("-Anisotropy") + 1], "0")
-        self.assertNotIn("Как в игре", [v["label"] for v in config.OPTIONS_BY_ID["anisotropy"]["values"]])
+        self.assertNotIn('As in the game', [v["label"] for v in config.OPTIONS_BY_ID["anisotropy"]["values"]])
 
     def test_the_title_file_back_to_its_first_values(self):
         config.choose_profile(self.ctx, "performance")
@@ -356,7 +356,7 @@ class CommandTests(Base):
         described = config.describe(self.ctx)
         self.assertEqual((described["output"], described["render"], described["upscaler"]),
                          ([3840, 2160], [1920, 1080], "dlss-performance"))
-        self.assertTrue(any("не освещается" in w for w in described["warnings"]))
+        self.assertTrue(any("not lit" in w for w in described["warnings"]))
         # Back to Series S: its one DLSS mode.
         state = self.set("console", "series-s")
         self.assertEqual(state["options"]["dlss_mode"], "quality")
@@ -381,7 +381,7 @@ class OptionTests(Base):
             with self.assertRaises(ApiError, msg=option) as caught:
                 self.set(option, value)
             self.assertEqual(caught.exception.status, status, option)
-            self.assertRegex(caught.exception.message, "[а-яА-Я]", option)
+            self.assertRegex(caught.exception.message, "[A-Za-z]{3}", option)
 
     def test_series_s_takes_dlss_quality_only(self):
         with self.assertRaises(ApiError) as caught:
@@ -520,8 +520,8 @@ class AvailabilityTests(Base):
         self.assertIsNone(state["availability"]["upscaler"]["values"][0])
         self.assertEqual(state["describe"]["upscaler"], "dlss-quality")
         self.assertFalse(state["availability"]["dlss_fg"]["available"])
-        self.assertIn("нужна RTX 40/50", state["availability"]["dlss_fg"]["reason"])
-        self.assertIn("нет файлов AMD", state["availability"]["fsr_fg"]["reason"])
+        self.assertIn("RTX 40/50 is needed", state["availability"]["dlss_fg"]["reason"])
+        self.assertIn("no AMD files", state["availability"]["fsr_fg"]["reason"])
         for always in ("hdr", "fsr", "exclusive_fullscreen", "resolution_list"):
             self.assertFalse(state["availability"][always]["available"])
             self.assertTrue(state["availability"][always]["reason"])
@@ -548,14 +548,14 @@ class AvailabilityTests(Base):
         argv = config.play_command(self.ctx)
         self.assertEqual(argv[argv.index("-FrameGen") + 1], "2")
         self.assertNotIn("-NoFrameGen", argv)
-        self.assertTrue(any("нарисованным" in w for w in state["describe"]["warnings"]))
+        self.assertTrue(any("counted from the drawn ones" in w for w in state["describe"]["warnings"]))
 
     def test_rx_6800_has_no_dlss_and_starts_with_the_stretch(self):
         state = self.availability(RX6800)
         reason = state["availability"]["upscaler"]["values"][0]
         self.assertIn("NVIDIA RTX", reason)
         self.assertEqual(state["describe"]["upscaler"], "stretch")
-        self.assertTrue(any("DLSS недоступен" in w for w in state["describe"]["warnings"]))
+        self.assertTrue(any('DLSS not available' in w for w in state["describe"]["warnings"]))
         argv = config.play_command(self.ctx)
         self.assertIn("-NoDlss", argv)
         self.assertNotIn("-Dlss", argv)
@@ -569,12 +569,12 @@ class AvailabilityTests(Base):
         self.assertEqual(state["describe"]["upscaler"], "stretch")
         self.assertIn("-NoDlss", config.play_command(self.ctx))
         state = self.availability(RTX3060, built="diagnostics,mimalloc")
-        self.assertIn("без DLSS", state["availability"]["upscaler"]["values"][0])
+        self.assertIn('without DLSS', state["availability"]["upscaler"]["values"][0])
 
     def test_series_x_on_32_and_on_64_gb(self):
         self.set("console", "series-x")
         state = self.availability(RTX3060, RAM32)
-        self.assertTrue(any("Series X берёт около 34 ГБ" in w for w in state["describe"]["warnings"]))
+        self.assertTrue(any("about 34 GB" in w for w in state["describe"]["warnings"]))
         self.assertIsNotNone(state["availability"]["console"]["note"])
         self.assertEqual(state["describe"]["commit_cushion_mb"], 38912)
         state = self.availability(RTX3060, RAM64)
@@ -604,7 +604,7 @@ class AvailabilityTests(Base):
     def test_unknown_card_does_not_block_dlss(self):
         state = self.availability(None)
         self.assertEqual(state["describe"]["upscaler"], "dlss-quality")
-        self.assertIn("не определена", state["availability"]["dlss_fg"]["reason"])
+        self.assertIn("not detected yet", state["availability"]["dlss_fg"]["reason"])
 
 
 # ---------------------------------------------------------------- measured runs
@@ -615,7 +615,7 @@ class MeasuredTests(Base):
                                                             "seconds": 140.0, "frame_ms_median": 43.0}}
 
     def test_a_run_that_reached_the_scene_is_kept_for_its_profile(self):
-        started = {"at": 1.0, "profile_id": "performance", "profile_name": "Производительность",
+        started = {"at": 1.0, "profile_id": "performance", "profile_name": 'Performance',
                    "options": config.profile_options("performance")}
         self.assertTrue(config._record_run(self.ctx, started, self.STATUS))
         short = json.loads(json.dumps(self.STATUS))
@@ -732,8 +732,8 @@ class PresetProfileTests(Base):
         with self.assertRaises(ApiError) as caught:
             config.play_command(self.ctx)
         self.assertEqual(caught.exception.status, 409)
-        self.assertIn("сборки play", caught.exception.message)
-        self.assertTrue(any("сборки play" in w for w in config.describe(self.ctx)["warnings"]))
+        self.assertIn("no play build", caught.exception.message)
+        self.assertTrue(any("play build" in w for w in config.describe(self.ctx)["warnings"]))
 
     def test_a_script_without_the_preset_refuses(self):
         (self.repo / "scripts" / "play-d3d12.ps1").write_text(
@@ -741,7 +741,7 @@ class PresetProfileTests(Base):
         config.choose_profile(self.ctx, "rtx3060-next")
         with self.assertRaises(ApiError) as caught:
             config.play_command(self.ctx)
-        self.assertIn("не знает пресета rtx3060-next", caught.exception.message)
+        self.assertIn("does not know the preset rtx3060-next", caught.exception.message)
 
     def test_the_recommendation_on_an_rtx_3060_is_the_reference_with_the_play_build(self):
         env = config.environment(self.ctx, facts=RTX3060, ram_gb=31.9)

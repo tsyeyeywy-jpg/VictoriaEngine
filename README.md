@@ -55,36 +55,47 @@ This repository does not include proprietary game files or game assets.
 This repository holds the PC launcher (VICTORA Engine Launcher): a local web interface served by a small Python
 server on `127.0.0.1`. It contains these parts:
 
-- the launcher itself (`launcher/victora`)
+- the launcher itself (`launcher/victora`), in English by default with Russian to choose in Settings
+- the runtime provider: it finds, checks and remembers Leonida and VIctory runtime builds and switches between them
 - the hardware probe, which reads DXGI, Direct3D 12 feature support, NVML, drives and displays
 - the graphics profiles and Auto Detect & Optimize
 - the installation and pipeline-cache pages
-- monitoring and logs
+- monitoring, logs and a diagnostics report without private paths
 
-The interface is in Russian.
-
-The runtime and its start script (`scripts\play-d3d12.ps1`) are developed separately. The launcher starts them from a
-runtime checkout given with `--repo`.
+The launcher contains no runtime. The runtime (a Leonida or VIctory build, or a compatible fork) comes from its own
+project and is added in **Settings → Runtime**.
 
 ## Usage
 
-Requirements: Windows 10/11 x64, Python 3.12 or newer (the standard library only).
+Download the portable release (`VictoriaEngine-<version>-win64-portable.zip`) from the
+[Releases](https://github.com/tsyeyeywy-jpg/VictoriaEngine/releases) page. It brings its own Python: nothing else
+needs to be installed. Extract it and run `VictoriaEngine.exe`.
+
+- Installing: [docs/victora_install.md](docs/victora_install.md)
+- Runtimes: [docs/victora_runtimes.md](docs/victora_runtimes.md)
+- Troubleshooting: [docs/victora_troubleshooting.md](docs/victora_troubleshooting.md)
+- The launcher in detail: [docs/victora_launcher.md](docs/victora_launcher.md),
+  [launcher/victora/CONTRACT.md](launcher/victora/CONTRACT.md)
+
+From the source (Windows 10/11 x64 with Python 3.12 or newer, the standard library only): run
+`VictoraLauncher.bat`. A preview that starts nothing:
 
 ```powershell
-VictoraLauncher.bat --repo D:\path\to\runtime-checkout
-python -I launcher\victora\server.py --no-run --no-window --port 8791   # preview: nothing is started
+python -I launcher\victora\server.py --no-run --no-window --port 8791
 ```
 
-Tests (no game, GPU or network needed; the ones that need the runtime checkout are skipped):
+Tests (no game, GPU or network needed):
 
 ```powershell
 python -I tests\test_victora_integration.py
+python -I tests\test_victora_runtimes.py
 python -I tests\test_victora_<area>.py
 ```
 
-More: [docs/victora_launcher.md](docs/victora_launcher.md), [launcher/victora/CONTRACT.md](launcher/victora/CONTRACT.md).
+Building the portable release: `python -I tools\build_release.py` (see the file's header).
 
 ## License and credits
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). Builds on Leonida by NotRexed and its contributors. The fonts in
-`launcher/native/fonts` are under the SIL Open Font License; each one's licence file is next to it.
+`launcher/native/fonts` are under the SIL Open Font License; each one's licence file is next to it. The portable
+release bundles Python (PSF License); see `THIRD-PARTY-NOTICES.md` in the release.

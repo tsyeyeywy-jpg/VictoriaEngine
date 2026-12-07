@@ -1,4 +1,5 @@
-// VICTORA Engine Launcher — formatters (owner: FOUNDATION). Russian conventions: "1 234,5", "3 мин 05 с", "9,1 ГБ".
+// VICTORA Engine Launcher — formatters (owner: FOUNDATION). In the interface's language: English "1,234.5", "9.1 GB";
+// Russian "1 234,5", "9,1 ГБ".
 // Pages get this module as ctx.fmt. Every function answers the em dash for a value that is not there (null,
 // undefined, NaN, an infinity): a number that was not measured is never shown as 0.
 //
@@ -12,11 +13,15 @@
 //     fmt.upscaler("dlss-quality")                   "DLSS «Качество»"
 //     fmt.picture("cap", "30")                       "30 кадров/с"   (a value of "@leonida picture", in words)
 
+import { t, pl, lang } from "./i18n.js";
+
+const RUSSIAN = lang === "ru";
+
 export const DASH = "\u2014";
 const NBSP = "\u00a0";
 const MINUS = "\u2212";
-const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября",
-  "ноября", "декабря"];
+const MONTHS = [t("January"), t("February"), t("March"), t("April"), t("May"), t("June"), t("July"), t("August"), t("September"), t("October"),
+  t("November"), t("December")];
 
 function known(value) {
   return typeof value === "number" && Number.isFinite(value);
@@ -38,7 +43,7 @@ export function orDash(value) {
 }
 
 /**
- * A number the Russian way: groups of three apart, a decimal comma. digits: decimals kept (0 by default).
+ * A number in the interface's language ("1,234.5"; Russian "1 234,5"). digits: decimals kept (0 by default).
  * options.trim drops zeros at the end ("12,50" -> "12,5"); options.sign writes "+" before a positive number.
  */
 export function num(value, digits = 0, options = {}) {
@@ -51,9 +56,9 @@ export function num(value, digits = 0, options = {}) {
     fraction = fraction.replace(/0+$/, "");
   }
   const zero = Number(whole) === 0 && !/[1-9]/.test(fraction);
-  whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
+  whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, RUSSIAN ? NBSP : ",");
   const sign = value < 0 && !zero ? MINUS : (options.sign && value > 0 ? "+" : "");
-  return sign + whole + (fraction ? "," + fraction : "");
+  return sign + whole + (fraction ? (RUSSIAN ? "," : ".") + fraction : "");
 }
 
 /** A whole number: num(value, 0). */
@@ -83,9 +88,9 @@ export function ms(value) {
   }
   const size = Math.abs(value);
   if (size >= 1000) {
-    return num(value / 1000, size >= 10000 ? 0 : 1) + NBSP + "с";
+    return num(value / 1000, size >= 10000 ? 0 : 1) + NBSP + t("s");
   }
-  return num(value, size < 10 ? 1 : 0, { trim: true }) + NBSP + "мс";
+  return num(value, size < 10 ? 1 : 0, { trim: true }) + NBSP + t("ms");
 }
 
 /** A length of time given in seconds: "45 с", "3 мин 05 с", "1 ч 02 мин", "2 дн 03 ч". */
@@ -95,15 +100,15 @@ export function duration(seconds) {
   }
   const total = Math.max(0, Math.round(seconds));
   if (total < 60) {
-    return `${total}${NBSP}с`;
+    return t`${total}${NBSP}s`;
   }
   if (total < 3600) {
-    return `${Math.floor(total / 60)}${NBSP}мин ${pad2(total % 60)}${NBSP}с`;
+    return t`${Math.floor(total / 60)}${NBSP}min ${pad2(total % 60)}${NBSP}s`;
   }
   if (total < 86400) {
-    return `${Math.floor(total / 3600)}${NBSP}ч ${pad2((total % 3600) / 60)}${NBSP}мин`;
+    return t`${Math.floor(total / 3600)}${NBSP}h ${pad2((total % 3600) / 60)}${NBSP}min`;
   }
-  return `${Math.floor(total / 86400)}${NBSP}дн ${pad2((total % 86400) / 3600)}${NBSP}ч`;
+  return t`${Math.floor(total / 86400)}${NBSP}d ${pad2((total % 86400) / 3600)}${NBSP}h`;
 }
 
 /** A length of time given in milliseconds (a run's uptime_ms): as duration(). */
@@ -122,7 +127,7 @@ export function clock(seconds) {
   return hours ? `${hours}:${pad2(minutes)}:${pad2(total % 60)}` : `${minutes}:${pad2(total % 60)}`;
 }
 
-const UNITS = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+const UNITS = [t("B"), t("KB"), t("MB"), t("GB"), t("TB")];
 
 /** A size in bytes, in the unit that suits it (steps of 1024, as Windows counts): "512 Б", "1,5 МБ", "9,1 ГБ". */
 export function bytes(value, digits) {
@@ -146,7 +151,7 @@ export function mb(value, digits) {
 
 /** A size given in mebibytes, always in gigabytes: gb(27648) -> "27 ГБ", gb(9318, 1) -> "9,1 ГБ". */
 export function gb(value, digits = 0) {
-  return known(value) ? num(value / 1024, digits) + NBSP + "ГБ" : DASH;
+  return known(value) ? num(value / 1024, digits) + NBSP + t("GB") : DASH;
 }
 
 /** Degrees Celsius: "65 °C". */
@@ -178,7 +183,9 @@ export function date(value) {
   if (!d) {
     return DASH;
   }
-  return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const clock = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  return RUSSIAN ? `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()} ${clock}`
+    : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${clock}`;
 }
 
 /** "1 декабря 2026" */
@@ -214,25 +221,28 @@ export function ago(value, now = Date.now()) {
     return date(d);
   }
   if (seconds < 45) {
-    return "только что";
+    return t("just now");
   }
   if (seconds < 3600) {
-    return `${Math.max(1, Math.round(seconds / 60))}${NBSP}мин назад`;
+    return t`${Math.max(1, Math.round(seconds / 60))}${NBSP}min ago`;
   }
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   if (d.getTime() >= today.getTime()) {
-    return `${Math.round(seconds / 3600)}${NBSP}ч назад`;
+    return t`${Math.round(seconds / 3600)}${NBSP}h ago`;
   }
   if (d.getTime() >= today.getTime() - 86400000) {
-    return `вчера в ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    return t`yesterday at ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
   return date(d);
 }
 
-/** The form of a Russian word that goes with a number: plural(5, "файл", "файла", "файлов") -> "файлов". */
+/** The form of a word that goes with a number, by the language's rule: plural(5, ...pl("file|files")) -> "files". */
 export function plural(count, one, few, many) {
   const n = Math.abs(Math.trunc(Number(count) || 0));
+  if (!RUSSIAN) {
+    return n === 1 ? one : many;
+  }
   const tens = n % 100;
   const units = n % 10;
   if (tens >= 11 && tens <= 14) {
@@ -267,7 +277,7 @@ export function list(items) {
   if (words.length < 2) {
     return words[0] || DASH;
   }
-  return `${words.slice(0, -1).join(", ")} и ${words[words.length - 1]}`;
+  return t`${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
 // ------------------------------------------------------------------ the words of a start's picture
@@ -275,12 +285,12 @@ export function list(items) {
 // Graphics and Tools pages name the same thing the same way.
 
 const UPSCALER_WORDS = {
-  "dlss-quality": "DLSS «Качество»", "dlss-balanced": "DLSS «Баланс»", "dlss-performance": "DLSS «Производительность»",
-  "dlss-ultra": "DLSS «Сверхпроизводительность»", stretch: "растяжение без сглаживания", title: "апскейлер игры",
+  "dlss-quality": t("DLSS \"Quality\""), "dlss-balanced": t("DLSS \"Balanced\""), "dlss-performance": t("DLSS \"Performance\""),
+  "dlss-ultra": t("DLSS \"Ultra Performance\""), stretch: t("stretch without smoothing"), title: t("game upscaler"),
 };
 const TITLE_SET_WORDS = {
-  performance: "Производительность", lite: "Лёгкая", balanced: "Баланс", quality: "Качество",
-  original: "Исходный файл игры", keep: "Файл игры как есть",
+  performance: t("Performance"), lite: t("Light"), balanced: t("Balanced"), quality: t("Quality"),
+  original: t("Original game file"), keep: t("Game file as is"),
 };
 const CONSOLE_WORDS = { "series-s": "Series S", "series-x": "Series X" };
 
@@ -327,25 +337,25 @@ export function picture(key, value) {
     case "upscaler":
       return upscaler(text);
     case "dynamic":
-      return text === "off" ? "выкл." : `от ${text.replace(/^from-/, "").replace(".", ",")} вывода`;
+      return text === "off" ? t("off") : t`from ${text.replace(/^from-/, "").replace(".", ",")} output`;
     case "cap": {
       if (text === "none" || text === "0") {
-        return "нет";
+        return t("no");
       }
       if (text === "title") {
-        return "как в игре";
+        return t("as in the game");
       }
       const n = Number(text);
-      return Number.isFinite(n) ? `${n} ${plural(n, "кадр", "кадра", "кадров")}/с` : text;
+      return Number.isFinite(n) ? t`${n} ${plural(n, ...pl("frame|frames"))}/s` : text;
     }
     case "title":
       return titleSet(text);
     case "anisotropy":
-      return text === "title" ? "не задана (как в наборе или файле игры)" : (text === "0" ? "0" : `${text}×`);
+      return text === "title" ? t("not set (as in the set or the game file)") : (text === "0" ? "0" : `${text}×`);
     case "raytracing":
-      return text === "on" ? "вкл." : (text === "off" ? "выкл." : text);
+      return text === "on" ? t("on") : (text === "off" ? t("off") : text);
     case "cushion_mb":
-      return Number(text) ? mb(Number(text)) : "нет";
+      return Number(text) ? mb(Number(text)) : t("no");
     case "scale":
     case "sharpen":
       return text.replace(".", ",");

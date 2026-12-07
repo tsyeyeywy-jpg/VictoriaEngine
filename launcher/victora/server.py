@@ -9,7 +9,8 @@
     --no-run            preview: PLAY and the tools answer with what they would run and start nothing
     --stay              keep serving after the window is closed
     --settings-dir DIR  another folder for the settings (launcher.json included): nothing of the user's is touched
-    --repo DIR          the checkout whose start scripts and builds are meant (default: the one this file is in)
+    --runtime PATH      a runtime to remember and use (a Leonida package or checkout, a VIctory checkout, or a runtime
+                        executable); --repo is the same. Without it the runtime chosen in Settings is used.
 
 Serves launcher/victora/web on http://127.0.0.1:<port> (this machine only), opens it in a window of its own (Edge or
 Chrome in app mode with a profile of its own, else the default browser) and answers the page through the backend
@@ -90,6 +91,7 @@ def _load(name: str, path: str):
 common = _load("victora_common", os.path.join(BACKEND, "common.py"))
 host_allowed = common.load_by_path("leonida_viewer_serve", os.path.join(REPO, "viewer", "serve.py")).host_allowed
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 
 # ---------------------------------------------------------------- who is asking, and for which file
@@ -138,7 +140,7 @@ def parse_query(text: str) -> dict:
     try:
         pairs = urllib.parse.parse_qsl(text, keep_blank_values=True, max_num_fields=64)
     except ValueError:
-        raise ApiError("Запрос не разобран: слишком много параметров.") from None
+        raise ApiError(Msg('Request not parsed: too many parameters.')) from None
     return dict(pairs)
 
 
@@ -149,8 +151,10 @@ class App:
 
     def __init__(self, repo: str = REPO, settings_dir: str | None = None, can_run: bool = True,
                  backend_dir: str = BACKEND, web_dir: str = WEB, modules: tuple = common.MODULES,
-                 token: str | None = None):
+                 token: str | None = None, runtime: str | None = None):
         self.ctx = common.Context(repo=repo, settings_dir=settings_dir, can_run=can_run)
+        self.ctx.app_root = os.path.abspath(repo)
+        self.ctx.runtime_argument = os.path.abspath(runtime) if runtime else None
         self.web_dir = web_dir
         self.backend_dir = backend_dir
         self.module_names = tuple(modules)
@@ -281,6 +285,7 @@ class App:
         app = {"name": common.APP_NAME, "version": common.VERSION, "repo_commit": self.repo_commit(),
                "platform": "windows" if common.WINDOWS else "linux", "can_run": ctx.can_run,
                "isolated": ctx.isolated, "modules": modules, "state_errors": state_errors,
+               "language": common.language(), "languages": list(common.LANGUAGES),
                "python": ".".join(str(part) for part in sys.version_info[:3]), "started": self.started_at}
         return {"app": app, **slices}
 
@@ -329,11 +334,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _local(self) -> bool:
         hosts = self.headers.get_all("Host", [])
         if len(hosts) > 1 or not host_allowed(hosts[0] if hosts else None):
-            self._fail(403, "Откройте лаунчер по адресу http://127.0.0.1 или http://localhost.")
+            self._fail(403, Msg('Open the launcher at http://127.0.0.1 or http://localhost.'))
             return False
         if not origin_allowed(self.headers.get("Origin"), self.app.port) or \
                 self.headers.get("Sec-Fetch-Site", "").strip().lower() == "cross-site":
-            self._fail(403, "Запрос пришёл с другой страницы и отклонён.")
+            self._fail(403, Msg('The request came from another page and was rejected.'))
             return False
         return True
 
@@ -367,7 +372,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def _json(self, code: int, payload: dict) -> None:
-        body = common.to_json(payload).encode("utf-8")
+        body = common.to_json(common.localize(payload)).encode("utf-8")
         self._head(code, "application/json; charset=utf-8", len(body))
         self.wfile.write(body)
 
@@ -382,7 +387,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with open(os.path.join(self.app.web_dir, "index.html"), encoding="utf-8") as f:
                 text = f.read()
         except OSError as err:
-            self._fail(500, f"Нет файла страницы index.html: {err.strerror or err}")
+            self._fail(500, tr('No page file index.html: {0}', (err.strerror or err)))
             return
         token = self.app.token
         body = text.replace(TOKEN_META, f'<meta name="victora-token" content="{token}">', 1).encode("utf-8")
@@ -396,7 +401,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             f = open(path, "rb")
             size = os.fstat(f.fileno()).st_size
         except OSError:
-            self._fail(404, "Такого файла нет.")
+            self._fail(404, Msg('No such file.'))
             return
         with f:
             self._head(200, kind, size, extra)
@@ -415,14 +420,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def _static(self, path: str) -> None:
         found = static_file(self.app.web_dir, path)
         if found is None:
-            self._fail(404, "Такого файла нет.")
+            self._fail(404, Msg('No such file.'))
             return
         file, kind = found
         self._file(file, kind, {"Content-Security-Policy": CSP_SVG} if kind == "image/svg+xml" else None)
 
     def _font(self, name: str) -> None:
         if name not in FONTS:
-            self._fail(404, "Такого шрифта нет.")
+            self._fail(404, Msg('No such font.'))
             return
         self._file(os.path.join(FONTS_DIR, name), "font/ttf")
 
@@ -489,7 +494,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if jobs and (method == "POST") == bool(jobs.group(2)):
                 job = app.ctx.jobs.cancel(jobs.group(1)) if jobs.group(2) else app.ctx.jobs.get(jobs.group(1))
                 if job is None:
-                    raise ApiError("Такого задания нет: оно давно закончилось или лаунчер был перезапущен.", 404)
+                    raise ApiError(Msg('No such job: it ended long ago or the launcher was restarted.'), 404)
                 result = job
             else:
                 handler = app.routes.get((method, path))
@@ -502,24 +507,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         except Exception as err:   # a handler's own mistake: said to the page, and the server goes on
             traceback.print_exc()
-            self._fail(500, f"Внутренняя ошибка лаунчера: {type(err).__name__}: {err}")
+            self._fail(500, tr('Internal launcher error: {0}: {1}', (type(err).__name__), (err)))
             return
         if isinstance(result, (common.File, common.Bytes)):
             if media:
                 self._binary(result)
             else:
-                self._fail(500, "Внутренняя ошибка лаунчера: файл отдаётся только по адресу /media/.")
+                self._fail(500, Msg('Internal launcher error: a file is served only at /media/.'))
             return
         if result is None:
             result = {}
         if media or not isinstance(result, dict):
-            self._fail(500, "Внутренняя ошибка лаунчера: обработчик вернул не то, что должен.")
+            self._fail(500, Msg('Internal launcher error: the handler returned something it should not.'))
             return
         try:
-            body = common.to_json({"ok": True, "data": result}).encode("utf-8")
+            body = common.to_json(common.localize({"ok": True, "data": result})).encode("utf-8")
         except (TypeError, ValueError) as err:
             traceback.print_exc()
-            self._fail(500, f"Внутренняя ошибка лаунчера: ответ не записывается в JSON ({err}).")
+            self._fail(500, tr('Internal launcher error: the answer cannot be written as JSON ({0}).', (err)))
             return
         self._head(200, "application/json; charset=utf-8", len(body))
         self.wfile.write(body)
@@ -528,15 +533,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         app = self.app
         if any(route_path == path for _method, route_path in app.routes) or \
                 (method == "GET" and re.fullmatch(r"/api/jobs/j[0-9a-f]{1,32}/cancel", path)):
-            self._fail(405, "Этот запрос делается другим методом.")
+            self._fail(405, Msg('This request uses a different method.'))
             return
         parts = path.split("/")
         name = parts[2] if len(parts) > 2 else ""
         if name in app.module_names and name not in app.ctx.modules:
             reason = app.ctx.module_errors.get(name, "not loaded")
-            self._fail(503, f"Часть лаунчера «{name}» не загрузилась: {reason}")
+            self._fail(503, tr('Launcher part "{0}" did not load: {1}', (name), (reason)))
             return
-        self._fail(404, "Такого запроса нет.")
+        self._fail(404, Msg('No such request.'))
 
     # ---- requests
 
@@ -552,11 +557,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self._has_cookie():
                 self._events()
             else:
-                self._fail(403, "Перезагрузите страницу лаунчера.")
+                self._fail(403, Msg('Reload the launcher page.'))
         elif path.startswith("/api/") or path.startswith("/media/"):
             media = path.startswith("/media/")
             if not (self._has_cookie() if media else self._has_token()):
-                self._fail(403, "Перезагрузите страницу лаунчера.")
+                self._fail(403, Msg('Reload the launcher page.'))
                 return
             try:
                 args = parse_query(query)
@@ -575,18 +580,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         path = self.path.partition("?")[0]
         if not path.startswith("/api/"):
-            self._fail(404, "Такого запроса нет.")
+            self._fail(404, Msg('No such request.'))
             return
         if not self._has_token():
-            self._fail(403, "Перезагрузите страницу лаунчера.")
+            self._fail(403, Msg('Reload the launcher page.'))
             return
         text = self.headers.get("Content-Length", "").strip()
         if not (text.isascii() and text.isdigit() and len(text) <= 12):
-            self._fail(411, "Запрос не принят: у него нет длины.")
+            self._fail(411, Msg('Request not accepted: it has no length.'))
             return
         length = int(text)
         if length > MAX_BODY:
-            self._fail(413, f"Запрос не принят: он больше {MAX_BODY // 1024} КиБ.")
+            self._fail(413, tr('Request not accepted: it is larger than {0} KiB.', (MAX_BODY // 1024)))
             return
         raw = self.rfile.read(length)
         self._body_read = True
@@ -595,7 +600,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError
         except (ValueError, UnicodeDecodeError):
-            self._fail(400, "Запрос не разобран: ожидался объект JSON.")
+            self._fail(400, Msg('Request not parsed: a JSON object was expected.'))
             return
         self._call("POST", path, body, False)
 
@@ -782,8 +787,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="preview: PLAY and the tools answer with what they would run and start nothing")
     ap.add_argument("--stay", action="store_true", help="keep serving after the window is closed")
     ap.add_argument("--settings-dir", help="another folder for the settings: nothing of the user's is touched")
-    ap.add_argument("--repo", default=REPO,
-                    help="the checkout whose start scripts and builds are meant (default: the one this file is in)")
+    ap.add_argument("--runtime", "--repo", dest="runtime", default=None,
+                    help="a runtime to remember and use: a Leonida package or checkout, a VIctory checkout, or a "
+                         "runtime executable (default: the one chosen in Settings)")
     if sys.stderr is None or sys.stdout is None:
         _no_console = True
         local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
@@ -799,7 +805,7 @@ def main(argv: list[str] | None = None) -> int:
         core = common.load_core()
     except Exception as err:
         traceback.print_exc()
-        _say_fatal(f"Лаунчер не запустился: не загрузился tools/leonida_launcher.py ({type(err).__name__}: {err}).")
+        _say_fatal(tr('The launcher did not start: tools/leonida_launcher.py did not load ({0}: {1}).', (type(err).__name__), (err)))
         return 1
 
     # The user's own launcher (a window, the usual settings, any port) runs once: a second start shows the first.
@@ -812,15 +818,14 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
     try:
-        app = App(repo=os.path.abspath(args.repo), settings_dir=args.settings_dir, can_run=not args.no_run)
+        app = App(settings_dir=args.settings_dir, can_run=not args.no_run, runtime=args.runtime)
         server = app.serve(args.port)
     except OSError as err:
-        _say_fatal(f"Порт {args.port} на 127.0.0.1 занят ({err.strerror or err}). "
-                   "Запустите без --port: лаунчер возьмёт свободный.")
+        _say_fatal(tr('Port {0} on 127.0.0.1 is busy ({1}). Run without --port: the launcher will take a free one.', (args.port), (err.strerror or err)))
         return 1
     except Exception as err:
         traceback.print_exc()
-        _say_fatal(f"Лаунчер не запустился: {type(err).__name__}: {err}")
+        _say_fatal(tr('The launcher did not start: {0}: {1}', (type(err).__name__), (err)))
         return 1
     url = f"http://127.0.0.1:{app.port}/"
     print(f"victora: {url}" + ("  (preview: nothing is started)" if args.no_run else ""), flush=True)

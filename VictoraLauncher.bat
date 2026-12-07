@@ -1,14 +1,21 @@
 @echo off
-title VICTORA Engine Launcher
-rem Double-click to open the VICTORA Engine Launcher: a window of its own, served on this PC only (127.0.0.1).
-rem It starts the game through scripts\play-d3d12.ps1, never downloads the game and never touches the game package.
-rem Options (passed on): --port N, --no-window, --no-run, --stay, --settings-dir DIR, --repo DIR (launcher\victora\server.py).
+title VictoriaEngine Launcher
+rem Opens the VictoriaEngine Launcher: a window of its own, served on this PC only (127.0.0.1).
+rem It never downloads the game and never changes the game's files. The game is started through the runtime chosen
+rem in Settings -> Runtime (see docs\victora_runtimes.md).
+rem Options (passed on to launcher\victora\server.py): --port N, --no-window, --no-run, --stay, --settings-dir DIR,
+rem --runtime PATH (a runtime folder or .exe to add and make active).
 setlocal
 cd /d "%~dp0"
 set "PY="
-for %%V in (3.14 3.13 3.12 3) do (
-  if not defined PY (
-    py -%%V -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul && set "PY=py -%%V"
+rem 1. the Python this package brings (the portable release)
+if exist "%~dp0python\python.exe" set "PY="%~dp0python\python.exe""
+rem 2. otherwise a Python 3.12 or newer installed on this PC (a copy of the source repository)
+if not defined PY (
+  for %%V in (3.14 3.13 3.12 3) do (
+    if not defined PY (
+      py -%%V -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul && set "PY=py -%%V"
+    )
   )
 )
 if not defined PY (
@@ -17,12 +24,17 @@ if not defined PY (
   )
 )
 if not defined PY (
-  echo Python 3.12 or newer is needed: https://www.python.org/downloads/
-  echo Tick "Add python.exe to PATH" during setup.
+  echo This copy has no bundled Python, and no Python 3.12 or newer was found.
+  echo Use the portable release ^(VictoriaEngine-...-win64-portable.zip^), which brings its own,
+  echo or install Python from https://www.python.org/downloads/ .
   pause
   exit /b 1
 )
-%PY% -I "%~dp0launcher\victora\server.py" %*
+%PY% -X utf8 -I "%~dp0launcher\victora\server.py" %*
 set "RC=%ERRORLEVEL%"
-if not "%RC%"=="0" pause
+if not "%RC%"=="0" (
+  echo.
+  echo The launcher ended with exit code %RC%. The lines above say why; see docs\victora_troubleshooting.md.
+  pause
+)
 exit /b %RC%

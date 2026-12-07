@@ -28,9 +28,30 @@ import sys
 import threading
 import time
 
+
 EXPECTED_EXE = "game_scarlett_master.exe"
 WINDOWS = os.name == "nt"
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _i18n():
+    """launcher/victora/backend/i18n.py, the texts the user reads, under the one name "victora_i18n" that the
+    launcher's backend shares (`python -I` leaves that folder off sys.path)."""
+    module = sys.modules.get("victora_i18n")
+    if module is None:
+        path = os.path.join(REPO, "launcher", "victora", "backend", "i18n.py")
+        spec = importlib.util.spec_from_file_location("victora_i18n", path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["victora_i18n"] = module
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            sys.modules.pop("victora_i18n", None)
+            raise
+    return module
+
+
+Msg, tr, pl = _i18n().Msg, _i18n().tr, _i18n().pl
 
 # Switches of scripts/play-d3d12.ps1 that the Settings page offers, with the value they have by default.
 RESOLUTIONS = ("", "2160", "1440", "1080", "720", "540", "480")
@@ -78,7 +99,7 @@ PRESET_SETS = ("series", "dlss", "frame_gen", "ray_tracing", "smooth_motion", "q
 # The preset the big button of the Play page starts, and its label: the sharp picture of 2026-12-01 (DLSS quality
 # in place of the plain stretch of "rtx3060-stable", whose 1280x720 without anti-aliasing looked pixelated).
 STABLE_PRESET = "rtx3060-12gb"
-STABLE_BUTTON = "RTX 3060 — чёткие стабильные 20 FPS"
+STABLE_BUTTON = Msg('RTX 3060 — sharp, stable 20 FPS')
 
 # Exit codes of scripts/play-d3d12.ps1 besides leonida.exe's own (d3d12/scripts/start-checks.ps1).
 EXIT_REFUSED = 2              # the start was refused: a missing file, switches that clash
@@ -321,8 +342,8 @@ def state_for_line(state: str, line: str) -> str:
 
 # The stages of a start as the Play page shows them, in order, and the stage of the scripts each is
 # ("@leonida stage=<name>" lines of scripts/play-d3d12.ps1 and d3d12/scripts/play-nvidia.ps1).
-STAGES = (("check", "Проверка"), ("build", "Сборка"), ("shaders", "Подготовка кэша"),
-          ("pipelines", "Компиляция шейдеров"), ("start", "Запуск"), ("run", "Работа игры"))
+STAGES = (("check", Msg('Check', 1)), ("build", Msg('Build')), ("shaders", Msg('Cache preparation')),
+          ("pipelines", Msg('Shader compilation')), ("start", Msg('Launch')), ("run", Msg('Game running', 1)))
 STAGE_NAMES = dict(STAGES)
 MARK = "@leonida "
 
@@ -362,20 +383,20 @@ def duration_text(seconds: float) -> str:
     """Seconds as "45 с", "3 мин 05 с" or "1 ч 02 мин"."""
     seconds = max(0, int(round(seconds)))
     if seconds < 60:
-        return f"{seconds} с"
+        return tr('{0} s', (seconds))
     if seconds < 3600:
-        return f"{seconds // 60} мин {seconds % 60:02d} с"
-    return f"{seconds // 3600} ч {seconds % 3600 // 60:02d} мин"
+        return tr('{0} min {1:02d} s', (seconds // 60), (seconds % 60))
+    return tr('{0} h {1:02d} min', (seconds // 3600), (seconds % 3600 // 60))
 
 
 def progress_text(stage: str, done: int, total: int | None, left: int | None) -> str:
     """What the page says of a precompile stage's progress: done of total, and about how long is left."""
-    what = "шейдеров в кэше" if stage == "shaders" else "конвейеров (PSO)"
+    what = Msg('shaders in cache') if stage == "shaders" else Msg('pipelines (PSO)')
     if not total:
         return f"{done} {what}"
-    text = f"{done} из {total} {what} ({100 * done // total}%)"
+    text = tr('{0} of {1} {2} ({3}%)', (done), (total), (what), (100 * done // total))
     if left is not None and done < total:
-        text += f", осталось около {duration_text(left)}"
+        text += tr(', about {0} left', (duration_text(left)))
     return text
 
 
@@ -401,25 +422,25 @@ def live_text(status: dict) -> str:
     title's logos and films are named as such: they are not the game's frame rate), pipelines queued, memory left."""
     phases = status.get("phases", {})
     if "first_frame" not in phases:
-        return f"Игра запускается: стадия «{status.get('phase', '')}», {duration_text(_number(status.get('uptime_ms')) / 1000)}"
+        return tr('The game is starting: stage "{0}", {1}', (status.get('phase', '')), (duration_text(_number(status.get('uptime_ms')) / 1000)))
     now = status.get("now") if isinstance(status.get("now"), dict) else {}
     stale = _number(status.get("last_frame_age_ms"))
     fps, frame_ms = _number(now.get("fps")), _number(now.get("frame_ms"))
-    where = "игровая сцена" if now.get("scene") else "заставки и меню (это не FPS игры)"
-    parts = [f"{fps:.1f} FPS, кадр {frame_ms:.0f} мс — {where}"]
+    where = Msg('game scene') if now.get("scene") else Msg('cutscenes and menus (this is not game FPS)')
+    parts = [tr('{0:.1f} FPS, frame {1:.0f} ms — {2}', (fps), (frame_ms), (where))]
     if stale >= 2000:
-        parts = [f"нет нового кадра уже {duration_text(stale / 1000)}"]
+        parts = [tr('no new frame for {0}', (duration_text(stale / 1000)))]
     pipelines = status.get("pipelines") if isinstance(status.get("pipelines"), dict) else {}
     queued = int(_number(pipelines.get("queued")))
     if queued:
-        parts.append(f"шейдеров (PSO) в очереди: {queued}")
+        parts.append(tr('shaders (PSO) in queue: {0}', (queued)))
     memory = status.get("memory") if isinstance(status.get("memory"), dict) else {}
     commit = _number(memory.get("commit_left_mb"), -1.0)
     if commit >= 0:
-        parts.append(f"свободно commit {commit / 1024:.1f} ГБ" + (" (мало!)" if commit < 1536 else ""))
+        parts.append(tr('free commit {0:.1f} GB', (commit / 1024)) + (Msg(' (low!)') if commit < 1536 else ""))
     card, budget = _number(memory.get("card_used_mb")), _number(memory.get("card_budget_mb"))
     if budget:
-        parts.append(f"VRAM {card / 1024:.1f} из {budget / 1024:.1f} ГБ")
+        parts.append(tr('VRAM {0:.1f} of {1:.1f} GB', (card / 1024), (budget / 1024)))
     return "; ".join(parts)
 
 
@@ -427,25 +448,22 @@ def frames_text(status: dict) -> str:
     """The run's frame rates from its status file, for the page's last line: the scene's where it was reached."""
     scene = status.get("scene") if isinstance(status.get("scene"), dict) else {}
     every = status.get("all") if isinstance(status.get("all"), dict) else {}
-    times, what = (scene, "сцена") if _number(scene.get("frames")) else (every, "заставки и меню")
+    times, what = (scene, Msg('scene')) if _number(scene.get("frames")) else (every, Msg('cutscenes and menus'))
     if not _number(times.get("frames")):
-        return "ни одного кадра"
-    return (f"{what}: средний {_number(times.get('fps_average')):.1f} FPS, медиана {_number(times.get('fps_median')):.1f}, "
-            f"1% low {_number(times.get('fps_1_percent_low')):.1f}, минимум {_number(times.get('fps_least')):.2f}; "
-            f"самый долгий кадр {_number(times.get('frame_ms_longest')):.0f} мс, "
-            f"кадров от 250 мс: {int(_number(times.get('frames_of_250_ms_or_more')))}")
+        return Msg('not a single frame')
+    return (tr('{0}: average {1:.1f} FPS, median {2:.1f}, 1% low {3:.1f}, minimum {4:.2f}; longest frame {5:.0f} ms, frames from 250 ms: {6}', (what), (_number(times.get('fps_average'))), (_number(times.get('fps_median'))), (_number(times.get('fps_1_percent_low'))), (_number(times.get('fps_least'))), (_number(times.get('frame_ms_longest'))), (int(_number(times.get('frames_of_250_ms_or_more'))))))
 
 
 # How a start ended, by the word the scripts give it (d3d12/scripts/start-checks.ps1, Resolve-LeonidaOutcome).
 VERDICTS: dict = {
-    "prepared": "Кэш подготовлен: шейдеры переведены, конвейеры собраны; игра не запускалась",
-    "ok": "Успешный запуск",
-    "closed": "Игра закрыта (окно закрыто игроком)",
-    "early": "Игра закрылась рано: запуск не состоялся",
-    "no-frame": "Игра закрылась до первого кадра",
-    "not-started": "Игра не запустилась",
-    "crashed": "Аварийное завершение",
-    "fatal-log": "Завершение с фатальной ошибкой в логе",
+    "prepared": Msg('Cache prepared: shaders translated, pipelines built; the game was not launched'),
+    "ok": Msg('Successful launch'),
+    "closed": Msg('Game closed (the player closed the window)'),
+    "early": Msg('The game closed early: the launch did not happen'),
+    "no-frame": Msg('The game closed before the first frame'),
+    "not-started": Msg('The game did not start'),
+    "crashed": Msg('Crash'),
+    "fatal-log": Msg('Ended with a fatal error in the log'),
 }
 
 
@@ -453,23 +471,23 @@ def verdict_text(verdict: str, code: int, status: dict | None, stopped: bool = F
     """The state shown when a start of the game ends: by the scripts' verdict and the run's own status file, never by
     the exit code alone (a window that closed by itself returned 0 more than once)."""
     if stopped:
-        return "Остановлено"
+        return Msg('Stopped')
     code &= 0xFFFFFFFF
     if verdict not in VERDICTS:
         return describe_exit(code)
     text = VERDICTS[verdict]
     if verdict == "crashed":
         named = EXIT_NAMES.get(code)
-        text += f": {named} (0x{code:08X})" if named else (f" (0x{code:08X})" if code >= 0x80000000 else f" (код {code})")
+        text += f": {named} (0x{code:08X})" if named else (f" (0x{code:08X})" if code >= 0x80000000 else tr(' (code {0})', (code)))
     elif verdict in ("early", "no-frame", "not-started", "fatal-log"):
-        text += f" (код {code})"
+        text += tr(' (code {0})', (code))
     if status:
         phase = status.get("phase", "")
         seconds = _number(status.get("uptime_ms")) / 1000
-        text += f". Дошла до стадии «{phase}» за {duration_text(seconds)}; {frames_text(status)}"
+        text += tr('. Reached stage "{0}" in {1}; {2}', (phase), (duration_text(seconds)), (frames_text(status)))
         ended = status.get("ended")
         if isinstance(ended, str) and ended and verdict not in ("ok", "closed"):
-            text += f"; причина по данным игры: {ended}"
+            text += tr('; reason according to the game: {0}', (ended))
     return text
 
 
@@ -580,15 +598,11 @@ def _free_gb(facts: dict, drive: str) -> float | None:
 def facts_text(facts: dict | None) -> str:
     """One line of what this PC has, for the Play page."""
     if not facts:
-        return "Сведения о системе не получены"
+        return Msg('System information was not received')
     card = main_card(facts)
     driver = nvidia_driver(str(card.get("driver", "")))
     pages = sum(_number(p.get("gb")) for p in facts.get("page_files", []) if isinstance(p, dict))
-    return (f"{card.get('name', 'видеокарта не найдена')}, {_number(facts.get('vram_gb')):.0f} ГБ VRAM, драйвер {driver}; "
-            f"{facts.get('cpu', '')} ({int(_number(facts.get('threads')))} потоков); "
-            f"ОЗУ {_number(facts.get('ram_gb')):.0f} ГБ, свободно {_number(facts.get('ram_free_gb')):.1f}; "
-            f"commit свободно {_number(facts.get('commit_free_gb')):.1f} из {_number(facts.get('commit_limit_gb')):.1f} ГБ "
-            f"(файл подкачки {pages:.1f} ГБ{', системный' if facts.get('page_auto') else ''})")
+    return (tr('{0}, {1:.0f} GB VRAM, driver {2}; {3} ({4} threads); RAM {5:.0f} GB, {6:.1f} free; commit {7:.1f} free of {8:.1f} GB (page file {9:.1f} GB{10})', (card.get('name', Msg('no graphics card found'))), (_number(facts.get('vram_gb'))), (driver), (facts.get('cpu', '')), (int(_number(facts.get('threads')))), (_number(facts.get('ram_gb'))), (_number(facts.get('ram_free_gb'))), (_number(facts.get('commit_free_gb'))), (_number(facts.get('commit_limit_gb'))), (pages), (Msg(', system-managed') if facts.get('page_auto') else '')))
 
 
 def facts_warnings(facts: dict | None, settings: dict, console: str = "series-s") -> list[str]:
@@ -600,24 +614,22 @@ def facts_warnings(facts: dict | None, settings: dict, console: str = "series-s"
     # (To the tenth they are shown with: 16.96 GB of 17 wanted is not "17.0 of 17".)
     commit, need = round(_number(facts.get("commit_free_gb")), 1), NEED_COMMIT_GB[console]
     if commit < need:
-        warnings.append(f"Мало свободного commit (ОЗУ + файл подкачки): {commit:.1f} ГБ, игре нужно около {need:.0f} ГБ. "
-                        f"Закройте программы на {need - commit:.1f} ГБ или задайте файл подкачки фиксированного размера.")
+        warnings.append(tr('Little free commit (RAM + page file): {0:.1f} GB, the game needs about {1:.0f} GB. Close programs using {2:.1f} GB or set a fixed-size page file.', (commit), (need), (need - commit)))
     ram, want = round(_number(facts.get("ram_free_gb")), 1), NEED_RAM_GB[console]
     if ram < 6:
-        warnings.append(f"Свободно всего {ram:.1f} ГБ ОЗУ: игре одной нужно 6–8 ГБ уже в меню.")
+        warnings.append(tr('Only {0:.1f} GB of RAM free: the game alone needs 6–8 GB already in the menu.', (ram)))
     elif ram < want:
-        warnings.append(f"Свободно {ram:.1f} ГБ ОЗУ из желательных {want:.0f}: Windows будет выгружать память, возможны фризы.")
+        warnings.append(tr('{0:.1f} GB of RAM free of the desirable {1:.0f}: Windows will page memory out, freezes are possible.', (ram), (want)))
     system = _free_gb(facts, _drive_of(local_data_dir()))
     if system is not None and 0 <= system < 8:
-        warnings.append(f"На диске {_drive_of(local_data_dir())} свободно {system:.1f} ГБ: там кэш шейдеров драйвера NVIDIA "
-                        "(3–4 ГБ) и растущий файл подкачки.")
+        warnings.append(tr('Drive {0} has {1:.1f} GB free: it holds the NVIDIA driver shader cache (3–4 GB) and the growing page file.', (_drive_of(local_data_dir())), (system)))
     data = data_root(settings)
     room = _free_gb(facts, _drive_of(data))
     if room is not None and 0 <= room < 6:
-        warnings.append(f"На диске {_drive_of(data)} (кэш и сохранения) свободно {room:.1f} ГБ: первый запуск пишет 1,5 ГБ кэша.")
+        warnings.append(tr('Drive {0} (cache and saves) has {1:.1f} GB free: the first launch writes 1.5 GB of cache.', (_drive_of(data)), (room)))
     video, used = _number(facts.get("vram_gb")), facts.get("vram_used_gb")
     if video and isinstance(used, (int, float)) and video - used < 6.5:
-        warnings.append(f"Свободно {video - used:.1f} ГБ видеопамяти из {video:.0f}: закройте браузеры и другие игры.")
+        warnings.append(tr('{0:.1f} GB of video memory free of {1:.0f}: close browsers and other games.', (video - used), (video)))
     return warnings
 
 
@@ -630,7 +642,7 @@ def data_dir_problem(path: str) -> str:
             f.write("ok")
         os.remove(probe)
     except OSError as exc:
-        return f"Папка данных недоступна ({path}): {exc.strerror or exc}"
+        return tr('The data folder is not available ({0}): {1}', (path), (exc.strerror or exc))
     return ""
 
 
@@ -661,9 +673,9 @@ def damaged_cache_files(folder: str, now: float | None = None, limit: int = 2000
             lower = name.lower()
             leftover = lower.endswith((".tmp", ".new")) or ".tmp-" in lower
             if leftover and now - info.st_mtime > 3600:
-                found.append((path, "остаток прерванной записи"))
+                found.append((path, Msg('the remains of an interrupted write')))
             elif info.st_size == 0 and not leftover and now - info.st_mtime > 60:
-                found.append((path, "пустой файл"))
+                found.append((path, Msg('empty file')))
     return found
 
 
@@ -810,8 +822,13 @@ def stop_tree(process: subprocess.Popen) -> None:
             process.terminate()
 
 
-def spawn(command: list[str], cwd: str) -> subprocess.Popen:
+def spawn(command: list[str], cwd: str, env: dict | None = None) -> subprocess.Popen:
+    """Starts `command` in `cwd` with its output (stderr too) on a pipe; `env` adds variables to the launcher's own."""
     kwargs: dict = {}
+    if env:
+        merged = dict(os.environ)
+        merged.update({str(k): str(v) for k, v in env.items()})
+        kwargs["env"] = merged
     if WINDOWS:
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     else:
@@ -1038,7 +1055,7 @@ def run_gui() -> int:
             self.progress_var = tk.StringVar()
             tk.Label(steps, textvariable=self.progress_var, bg=BG, fg=TEXT, anchor="w",
                      font=("Segoe UI", 10)).grid(row=2, column=0, sticky="w", pady=(4, 0))
-            self.system_var = tk.StringVar(value="Определяю систему ...")
+            self.system_var = tk.StringVar(value=Msg('Detecting the system ...'))
             tk.Label(steps, textvariable=self.system_var, bg=BG, fg=MUTED, anchor="w", justify="left",
                      wraplength=840, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=(2, 0))
             self.warning_var = tk.StringVar()
@@ -1058,10 +1075,10 @@ def run_gui() -> int:
             scroll.grid(row=1, column=1, sticky="ns", pady=(4, 0))
             actions = tk.Frame(page, bg=BG)
             actions.grid(row=3, column=0, sticky="ew", padx=24, pady=(0, 10))
-            ttk.Button(actions, text="Открыть последний лог", command=self.open_last_log).pack(side="left")
-            ttk.Button(actions, text="Очистить повреждённый кэш",
+            ttk.Button(actions, text=Msg('Open the last log'), command=self.open_last_log).pack(side="left")
+            ttk.Button(actions, text=Msg('Clear damaged cache'),
                        command=self.clean_cache).pack(side="left", padx=8)
-            self.good_button = ttk.Button(actions, text="Последний рабочий профиль", command=self.play_last_good)
+            self.good_button = ttk.Button(actions, text=Msg('Last working profile'), command=self.play_last_good)
             self.good_button.pack(side="left")
             self.good_var = tk.StringVar()
             tk.Label(actions, textvariable=self.good_var, bg=BG, fg=MUTED, anchor="w",
@@ -1156,7 +1173,7 @@ def run_gui() -> int:
             self.collect_settings()
             options = with_last_good(self.settings)
             if options is None:
-                messagebox.showinfo("Leonida", "Пока нет профиля, с которым игра успешно запускалась.")
+                messagebox.showinfo("Leonida", Msg('There is no profile the game has launched successfully with yet.'))
                 return
             self.start_game(normalise(options))
 
@@ -1171,7 +1188,7 @@ def run_gui() -> int:
                 return
             problem = data_dir_problem(data_root(options))
             if problem:
-                messagebox.showwarning("Папка данных", problem + "\n\nВыберите другую папку данных в Settings.")
+                messagebox.showwarning(Msg('Data folder'), problem + Msg('\n\nChoose another data folder in Settings.'))
                 self.show("Settings")
                 return
             try:
@@ -1245,12 +1262,12 @@ def run_gui() -> int:
                 self.progress.configure(mode="indeterminate")
                 self.progress.start(40)
 
-        STAGE_NOTES = {"check": "Проверяю файлы игры, память и место на дисках ...",
-                       "build": "Собираю рантайм (cargo; первый раз несколько минут) ...",
-                       "shaders": "Проверяю кэш переведённых шейдеров ...",
-                       "pipelines": "Компилирую шейдеры (PSO) до появления окна игры ...",
-                       "start": "Запускаю игру ...",
-                       "run": "Игра запущена, жду первый кадр ..."}
+        STAGE_NOTES = {"check": Msg('Checking game files, memory and drive space ...'),
+                       "build": Msg('Building the runtime (cargo; several minutes the first time) ...'),
+                       "shaders": Msg('Checking the cache of translated shaders ...'),
+                       "pipelines": Msg('Compiling shaders (PSO) before the game window appears ...'),
+                       "start": Msg('Launching the game ...'),
+                       "run": Msg('The game is running, waiting for the first frame ...')}
 
         def marked(self, mark):
             """A "@leonida" line of the start scripts: the stage, a stage's progress, the run's files, its end."""
@@ -1367,7 +1384,7 @@ def run_gui() -> int:
         def show_facts(self):
             text = facts_text(self.facts)
             if self.facts and not is_stable_card(self.facts):
-                text += f". Стабильный профиль рассчитан на {STABLE_CARD} 12 ГБ; на этой карте он тоже запустится."
+                text += tr('. The stable profile is designed for a {0} 12 GB; it will run on this card too.', (STABLE_CARD))
             self.system_var.set(text)
             console = "series-s" if self.settings["preset"] or self.settings["series_s"] else "series-x"
             self.warning_var.set("\n".join("⚠ " + line for line in facts_warnings(self.facts, self.settings, console)[:4]))
@@ -1382,12 +1399,12 @@ def run_gui() -> int:
             else:
                 self.good_button.state(["disabled"])
                 if not isinstance(good, dict):
-                    self.good_var.set("ещё не было успешного запуска")
+                    self.good_var.set(Msg('no successful launch yet'))
 
         def open_last_log(self):
             path = self.log_path if self.log_path and os.path.isfile(self.log_path) else newest_log()
             if not path:
-                messagebox.showinfo("Лог", f"Логов пока нет в {logs_dir()}.\nОни пишутся при запуске игры.")
+                messagebox.showinfo(Msg('Log', 1), tr('No logs in {0} yet.\nThey are written when the game launches.', (logs_dir())))
                 return
             try:
                 if WINDOWS:
@@ -1395,28 +1412,25 @@ def run_gui() -> int:
                 else:
                     subprocess.Popen(["xdg-open", path])
             except OSError as exc:
-                messagebox.showerror("Лог", f"Не удалось открыть {path}: {exc}")
+                messagebox.showerror(Msg('Log', 1), tr('Could not open {0}: {1}', (path), (exc)))
 
         def clean_cache(self):
             """Moves the cache's certainly broken files aside (never erased), after showing which and asking."""
             if self.process is not None or game_running():
-                messagebox.showwarning("Кэш", "Игра или сборка сейчас работает. Дождитесь завершения.")
+                messagebox.showwarning(Msg('Cache'), Msg('The game or a build is running now. Wait for it to finish.'))
                 return
             self.collect_settings()
             folder = cache_dir(self.settings)
             found = damaged_cache_files(folder)
             if not found:
-                messagebox.showinfo("Кэш", f"Повреждённых файлов не найдено в\n{folder}\n\nЗаписи, которые не "
-                                    "читаются, рантайм сам переводит заново; исправный кэш не трогается.")
+                messagebox.showinfo(Msg('Cache'), tr('No damaged files were found in\n{0}\n\nThe runtime translates unreadable records again itself; an intact cache is not touched.', (folder)))
                 return
             shown = "\n".join(f"{os.path.relpath(path, folder)} — {why}" for path, why in found[:12])
-            more = f"\n… и ещё {len(found) - 12}" if len(found) > 12 else ""
-            if not messagebox.askyesno("Кэш", f"Найдено повреждённых файлов: {len(found)}\n\n{shown}{more}\n\n"
-                                       "Перенести их в папку cache-quarantine рядом с кэшем? Ничего не удаляется; "
-                                       "исправные шейдеры и конвейеры остаются на месте."):
+            more = tr('\n… and {0} more', (len(found) - 12)) if len(found) > 12 else ""
+            if not messagebox.askyesno(Msg('Cache'), tr('Damaged files found: {0}\n\n{1}{2}\n\nMove them to the cache-quarantine folder next to the cache? Nothing is deleted; intact shaders and pipelines stay in place.', (len(found)), (shown), (more))):
                 return
             target, moved = quarantine([path for path, _why in found], folder)
-            messagebox.showinfo("Кэш", f"Перенесено файлов: {moved}\n{target}")
+            messagebox.showinfo(Msg('Cache'), tr('Files moved: {0}\n{1}', (moved), (target)))
 
         def stop(self):
             if self.process is None:
@@ -1849,8 +1863,7 @@ def run_gui() -> int:
             inner.grid(row=0, column=0, sticky="nsew")
             ttk.Label(inner, text="Tools", font=("Segoe UI", 20, "bold")).grid(row=0, column=0, columnspan=2,
                                                                                 sticky="w", pady=(0, 10))
-            items = (("Подготовить шейдеры заранее", "Проверки, перевод шейдеров и сборка конвейеров (PSO) без запуска "
-                      "игры: следующий старт найдёт всё готовым.", self.prepare),
+            items = ((Msg('Prepare shaders in advance'), Msg('Checks, shader translation and pipeline build (PSO) without launching the game: the next start will find everything ready.'), self.prepare),
                      ("Fetch NVIDIA DLSS files", "Downloads about 70 MB from NVIDIA's GitHub, once.",
                       self.fetch_dlss),
                      ("Rebuild the runtime", "d3d12\\scripts\\build-nvidia.ps1 (a few minutes).", self.rebuild),

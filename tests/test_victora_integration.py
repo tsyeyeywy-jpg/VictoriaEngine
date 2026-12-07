@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The VICTORA Engine Launcher as one program (launcher/victora): the real server and all nine backend modules.
+"""The VICTORA Engine Launcher as one program (launcher/victora): the real server and all ten backend modules.
 
     python -I tests/test_victora_integration.py
 
@@ -45,7 +45,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VICTORA = os.path.join(REPO, "launcher", "victora")
 WEB = os.path.join(VICTORA, "web")
 SERVER = os.path.join(VICTORA, "server.py")
-MODULES = ("install", "config", "hardware", "runner", "controls", "library", "maintenance", "shaders", "appearance")
+MODULES = ("install", "runtimes", "config", "hardware", "runner", "controls", "library", "maintenance", "shaders",
+           "appearance")
 PAGES = ("home", "install", "system", "graphics", "shaders", "controls", "mods", "saves", "monitor", "logs", "tools",
          "storage", "settings", "about")
 WINDOWS = os.name == "nt"
@@ -78,8 +79,21 @@ def _asav(kind: int, mode: int, body: bytes) -> bytes:
     return bytes(head) + body
 
 
+def _tiny_pe() -> bytes:
+    """The headers of an empty 64-bit Windows program (no code, no game data): what the runtime check reads."""
+    import struct
+    head = bytearray(0x200)
+    head[0:2] = b"MZ"
+    struct.pack_into("<I", head, 0x3C, 0x80)
+    head[0x80:0x84] = b"PE\0\0"
+    struct.pack_into("<HHIIIHH", head, 0x84, 0x8664, 0, 0, 0, 0, 240, 0x22)
+    struct.pack_into("<H", head, 0x98, 0x20B)
+    return bytes(head)
+
+
 def seed(tmp: str) -> dict:
-    """The made-up tree: a game folder with an empty placeholder named as the title's executable (no game data), a
+    """The made-up tree: a game folder with a placeholder named as the title's executable (the headers of an empty
+    64-bit program, no game data), a
     data folder with two save containers and a damaged cache file, a mods folder with a Lua mod and a broken
     manifest, and launcher.json naming them."""
     settings = os.path.join(tmp, "settings")
@@ -87,7 +101,7 @@ def seed(tmp: str) -> dict:
     mods = os.path.join(settings, "mods")
     game = os.path.join(tmp, "game")
     os.makedirs(game)
-    _write(os.path.join(game, "game_scarlett_master.exe"), b"", binary=True)
+    _write(os.path.join(game, "game_scarlett_master.exe"), _tiny_pe(), binary=True)
     _write(os.path.join(settings, "launcher.json"),
            json.dumps({"game_dir": game, "data_dir": data, "mods_dir": mods}))
     _write(os.path.join(mods, "lua-clock", "mod.json"),
@@ -110,7 +124,23 @@ def seed(tmp: str) -> dict:
     os.utime(leftover, (old, old))
     # Something in the cache quarantine, for the clean-up that empties it.
     _write(os.path.join(data, "cache-quarantine", "20261201-000000", "old.bin"), b"y" * 10, binary=True)
-    return {"settings": settings, "data": data, "mods": mods, "game": game}
+    runtime = None
+    if not os.path.isfile(os.path.join(REPO, "scripts", "play-d3d12.ps1")):
+        # The launcher-only repository has no runtime of its own: a made-up Leonida package stands in for one (a
+        # launch script that only declares its switches, and the headers of an empty 64-bit program carrying the
+        # words of the runtime's command line; nothing of it can run).
+        runtime = os.path.join(tmp, "runtime package")
+        switches = ("Game", "Data", "SeriesS", "SeriesX", "Dlss", "NoDlss", "Lowest", "Resolution", "Stable", "Log",
+                    "QuietLog", "FrameGen", "NoFrameGen", "FsrFrameGen", "FpsCap", "Sharpen", "TitleGraphics",
+                    "Anisotropy", "TitleSet", "MoreText", "Fullscreen", "PresentScale", "RayTracing", "MotionBlur",
+                    "NoPrecompile", "Capture", "Measure", "SkipMemoryCheck", "Build", "PrepareOnly", "Preset")
+        _write(os.path.join(runtime, "scripts", "play-d3d12.ps1"),
+               "param(\n" + ",\n".join(("    [ValidateSet('rtx3060-next')][string]$" if name == "Preset" else "    $")
+                                       + name for name in switches) + "\n)\n")
+        _write(os.path.join(runtime, "d3d12", "target", "play", "leonida.exe"),
+               _tiny_pe() + b"\0pass --execute to start the title\0--console <series-s|series-x>\0LEONIDA_CACHE_DIR\0",
+               binary=True)
+    return {"settings": settings, "data": data, "mods": mods, "game": game, "runtime": runtime}
 
 
 class Launcher:
@@ -122,7 +152,8 @@ class Launcher:
         self.stderr_path = os.path.join(self.tmp, "server-stderr.txt")
         self._stderr = open(self.stderr_path, "wb")
         self.proc = subprocess.Popen(
-            [sys.executable, "-I", SERVER, "--no-run", "--no-window", "--settings-dir", self.paths["settings"]],
+            [sys.executable, "-I", SERVER, "--no-run", "--no-window", "--settings-dir", self.paths["settings"]]
+            + (["--runtime", self.paths["runtime"]] if self.paths["runtime"] else []),
             stdout=subprocess.PIPE, stderr=self._stderr, stdin=subprocess.DEVNULL, cwd=REPO)
         lines: queue.Queue = queue.Queue()
         threading.Thread(target=self._pump, args=(lines,), daemon=True).start()
@@ -256,7 +287,8 @@ class PageFiles(unittest.TestCase):
             app = f.read()
         with open(os.path.join(WEB, "index.html"), encoding="utf-8") as f:
             index = f.read()
-        pages = re.findall(r'\{ id: "([a-z]+)", title: "[^"]+", icon: "[a-z-]+", order: \d+ \}', app)
+        # A title is the English text of the code, t("Play"), that web/js/i18n.js shows in Russian.
+        pages = re.findall(r'\{ id: "([a-z]+)", title: t\("[^"]+"\), icon: "[a-z-]+", order: \d+ \}', app)
         self.assertEqual(tuple(pages), PAGES)
         self.assertIn("import(`./pages/${page.id}.js`)", app)
         for page in pages:
@@ -460,7 +492,7 @@ class Sweep(unittest.TestCase):
         self.assertEqual({row["id"] for row in overview["folders"]} >= {"data", "cache", "pipelines", "saves",
                                                                       "logs", "dxcache"}, True)
         found = c("POST", "/api/install/detect", {})
-        self.assertEqual([g["source"] for g in found["game_dir"]], ["выбрана сейчас"])
+        self.assertEqual([g["source"] for g in found["game_dir"]], ['selected now'])
         c("POST", "/api/install/use", {"what": "game_dir", "index": 0})
         c("POST", "/api/install/use", {"what": "game_dir", "index": 99}, expect=404)
         c("POST", "/api/install/use", {"what": "mods_dir", "index": 0}, expect=400)
@@ -557,11 +589,26 @@ class Sweep(unittest.TestCase):
         c("POST", "/api/controls/reset", {"what": "all", "confirm": True})
         self.assertEqual(self.more_text(), own)
 
-        # ---- runner: preview starts run exactly config's command; nothing runs, so nothing stops
+        # ---- runner: preview starts run exactly config's command, through the active runtime (the launcher's own
+        # checkout here), with PowerShell by its full path; nothing runs, so nothing stops
         command = c("GET", "/api/config/command")["argv"]
         played = c("POST", "/api/runner/play", {})
         self.assertTrue(played["preview"])
-        self.assertEqual(played["would_run"], command)
+        self.assertEqual(played["would_run"][1:], command[1:])
+        self.assertTrue(os.path.isabs(played["would_run"][0]), played["would_run"][0])
+        self.assertEqual(os.path.basename(played["would_run"][0]).lower(), "powershell.exe")
+        runtime_list = c("GET", "/api/runtimes/list")
+        self.assertEqual(runtime_list["runtimes"][0]["adapter"], "leonida-script")
+        self.assertTrue(runtime_list["runtimes"][0]["active"])
+        active_id = runtime_list["active"]
+        self.assertEqual(c("GET", "/api/runtimes/preflight")["problems"], [])
+        self.assertEqual(c("POST", "/api/runtimes/recheck", {})["active"], active_id)
+        self.assertEqual(c("POST", "/api/runtimes/activate", {"id": active_id})["active"], active_id)
+        c("POST", "/api/runtimes/activate", {"id": "nosuch"}, expect=404)
+        c("POST", "/api/runtimes/add", {"kind": "nosuch"}, expect=400)
+        self.assertTrue(c("POST", "/api/runtimes/scan", {"where": "drives"})["preview"])
+        c("POST", "/api/runtimes/open-folder", {"id": active_id})
+        c("POST", "/api/runtimes/forget", {"id": "nosuch"}, expect=404)
         prepared = c("POST", "/api/runner/play", {"prepare_only": True})
         self.assertEqual(prepared["would_run"][-1], "-PrepareOnly")
         c("POST", "/api/runner/stop", {}, expect=409)

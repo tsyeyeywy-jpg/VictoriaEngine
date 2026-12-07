@@ -5,22 +5,25 @@
 // backend/appearance.py: GET /api/appearance/prefs and /folders, POST set, reset, pick-picture, forget-picture,
 // pick-folder, reset-folder, open-folder.
 
+import { t, pl, lang, setLanguage, LANGUAGES } from "../i18n.js";
+import { runtimeSection } from "./runtimes-section.js";
+
 const FOLDER_TEXT = {
   game_dir: {
-    title: "Папка игры",
-    hint: (exe) => `Папка вашей копии игры для Xbox Series: в ней лежит ${exe}. Лаунчер только читает её.`,
-    pick: "Выбрать папку игры",
+    title: t("Game folder"),
+    hint: (exe) => t`The folder of your Xbox Series copy of the game: it holds ${exe}. The launcher only reads it.`,
+    pick: t("Choose game folder"),
   },
   data_dir: {
-    title: "Папка данных",
-    hint: () => "Кэш шейдеров и конвейеров, сохранения и файл настроек самой игры. По умолчанию — папка скрипта "
-      + "запуска в %LOCALAPPDATA%\\Leonida\\d3d12.",
-    pick: "Выбрать папку данных",
+    title: t("Data folder"),
+    hint: () => t("The shader and pipeline cache, saves and the game's own settings file. The default is the launch script's ")
+      + t("folder in %LOCALAPPDATA%\\Leonida\\d3d12."),
+    pick: t("Choose data folder"),
   },
   mods_dir: {
-    title: "Папка модов",
-    hint: () => "Папки модов, в каждой — файл mod.json. По умолчанию — папка mods в репозитории.",
-    pick: "Выбрать папку модов",
+    title: t("Mods folder"),
+    hint: () => t("Mod folders, each with a mod.json file. The default is the mods folder in the repository."),
+    pick: t("Choose mods folder"),
   },
 };
 
@@ -62,7 +65,7 @@ function accentColours(ids) {
 
 export default {
   id: "settings",
-  title: "Настройки",
+  title: t("Settings"),
   icon: "settings",
   order: 90,
   mount(el, ctx) {
@@ -70,12 +73,13 @@ export default {
     const { h } = ui;
 
     el.append(ui.pageHeader({
-      title: "Настройки",
-      subtitle: "Папки игры, данных и модов, внешний вид и поведение лаунчера.",
+      title: t("Settings"),
+      subtitle: t("The runtime, the game, data and mods folders, the launcher's appearance and behaviour."),
     }));
     const host = h("div", { class: "settings" },
       ui.card({}, ui.skeleton({ lines: 4 })), ui.card({}, ui.skeleton({ height: "12rem" })));
     el.append(host);
+    const runtimes = runtimeSection(ctx);
 
     let prefs = null;           // GET /api/appearance/prefs
     let folders = null;         // GET /api/appearance/folders
@@ -93,9 +97,9 @@ export default {
     function failed(err) {
       host.replaceChildren(ui.banner({
         kind: "bad",
-        title: "Настройки не загрузились",
+        title: t("Settings did not load"),
         text: err && err.message ? err.message : String(err),
-        actions: ui.button({ label: "Повторить", icon: "refresh", size: "s", onClick: start }),
+        actions: ui.button({ label: t("Retry"), icon: "refresh", size: "s", onClick: start }),
       }));
     }
 
@@ -143,23 +147,23 @@ export default {
     function folderNote(what, info) {
       if (what === "game_dir") {
         if (!info.set) {
-          return { tone: "warn", text: "Папка игры не выбрана: запускать нечего." };
+          return { tone: "warn", text: t("The game folder is not selected: there is nothing to launch.") };
         }
-        return info.ok ? { tone: "ok", text: `${info.exe} на месте.` } : { tone: "bad", text: info.problem };
+        return info.ok ? { tone: "ok", text: t`${info.exe} is in place.` } : { tone: "bad", text: info.problem };
       }
       if (info.problem) {
         return { tone: "bad", text: info.problem };
       }
       if (what === "data_dir") {
         return info.exists ? null
-          : { tone: "info", text: "Папки пока нет: скрипт запуска создаст её при первом запуске." };
+          : { tone: "info", text: t("The folder does not exist yet: the launch script will create it on the first launch.") };
       }
       if (!info.exists) {
-        return { tone: "warn", text: "Такой папки нет: модов не будет, пока её нет." };
+        return { tone: "warn", text: t("There is no such folder: there will be no mods while it does not exist.") };
       }
       return info.mods === null || info.mods === undefined ? null
-        : { tone: "info", text: info.mods ? `${fmt.count(info.mods, "мод", "мода", "модов")} в папке.`
-          : "В папке пока нет ни одного мода." };
+        : { tone: "info", text: info.mods ? t`${fmt.count(info.mods, ...pl("mod|mods"))} in the folder.`
+          : t("There are no mods in the folder yet.") };
     }
 
     function folderRow(what, info) {
@@ -167,33 +171,33 @@ export default {
       const path = what === "game_dir" ? info.value : info.in_use;
       const pathEl = path
         ? h("div", { class: "settings-path mono selectable", title: path }, path)
-        : h("div", { class: "settings-path settings-path--empty" }, "Не выбрана");
+        : h("div", { class: "settings-path settings-path--empty" }, t("Not selected", 1));
       const facts = h("div", { class: "settings-path__facts" },
-        what !== "game_dir" && info.default ? ui.badge("по умолчанию") : null,
-        info.disk ? ui.chip({ label: `Свободно на ${info.disk.drive} ${fmt.mb(info.disk.free_mb)}`, icon: "hard-drive",
-          title: `Всего на диске ${fmt.mb(info.disk.total_mb)}` }) : null);
-      const pickTitle = folders.can_pick ? null : "В режиме просмотра окно выбора не открывается.";
+        what !== "game_dir" && info.default ? ui.badge(t("default")) : null,
+        info.disk ? ui.chip({ label: t`Free on ${info.disk.drive}: ${fmt.mb(info.disk.free_mb)}`, icon: "hard-drive",
+          title: t`Drive total ${fmt.mb(info.disk.total_mb)}` }) : null);
+      const pickTitle = folders.can_pick ? null : t("The folder picker does not open in preview mode.");
       const pick = ui.button({
-        label: info.set === false || !path ? "Выбрать…" : "Изменить…",
+        label: info.set === false || !path ? t("Choose…") : t("Change…"),
         icon: "folder-open",
         kind: what === "game_dir" && !info.ok ? "primary" : "secondary",
         disabled: !folders.can_pick,
-        title: pickTitle || "Откроется окно выбора папки Windows. Если его не видно, оно на панели задач.",
+        title: pickTitle || t("The Windows folder picker will open. If you do not see it, it is on the taskbar."),
         onClick: () => pickFolder(what),
       });
       pick.dataset.focusKey = `pick-${what}`;
       const actions = [pick];
       if (what !== "game_dir" && !info.default) {
         const reset = ui.button({
-          label: "По умолчанию", icon: "undo", kind: "ghost",
-          title: "Вернуть папку по умолчанию",
+          label: t("Default"), icon: "undo", kind: "ghost",
+          title: t("Restore the default folder"),
           onClick: () => resetFolder(what),
         });
         reset.dataset.focusKey = `reset-${what}`;
         actions.push(reset);
       }
       if (path) {
-        const open = ui.iconButton({ icon: "folder", label: "Открыть в Проводнике", onClick: () => openFolder(what) });
+        const open = ui.iconButton({ icon: "folder", label: t("Open in Explorer"), onClick: () => openFolder(what) });
         open.dataset.focusKey = `open-${what}`;
         actions.push(open);
       }
@@ -215,7 +219,7 @@ export default {
         ? document.activeElement.dataset.focusKey : null;
       const rows = ["game_dir", "data_dir", "mods_dir"].map((what) => folderRow(what, next[what]));
       const running = next.game_running
-        ? ui.banner({ kind: "warn", text: "Игра запущена: папку данных можно сменить, когда она закроется." })
+        ? ui.banner({ kind: "warn", text: t("The game is running: the data folder can be changed when it closes.") })
         : null;
       parts.folderBody.replaceChildren(...[running, ...rows].filter(Boolean));
       parts.settingsDir.replaceChildren(next.settings_dir || fmt.DASH);
@@ -235,7 +239,7 @@ export default {
       }
       showFolders(answer);
       if (answer.chosen) {
-        ctx.toast(`${FOLDER_TEXT[what].title}: сохранено. Старый лаунчер видит ту же папку.`, "ok");
+        ctx.toast(t`${FOLDER_TEXT[what].title}: saved. The old launcher sees the same folder.`, "ok");
       }
     }
 
@@ -243,14 +247,14 @@ export default {
       const answer = await api.post("/api/appearance/reset-folder", { what });
       if (!ctx.signal.aborted) {
         showFolders(answer);
-        ctx.toast(`${FOLDER_TEXT[what].title}: снова по умолчанию.`, "ok");
+        ctx.toast(t`${FOLDER_TEXT[what].title}: back to default.`, "ok");
       }
     }
 
     async function openFolder(what) {
       const answer = await api.post("/api/appearance/open-folder", { what });
       if (answer && answer.preview) {
-        ctx.toast(`Режим просмотра: открылась бы папка ${answer.would_open}`, "info");
+        ctx.toast(t`Preview mode: the folder ${answer.would_open} would have opened`, "info");
       }
     }
 
@@ -273,7 +277,7 @@ export default {
       const ids = prefs.accents.map((a) => a.id);
       const colours = accentColours(ids);
       let saved = prefs.prefs.accent;
-      const group = h("div", { class: "swatches", role: "radiogroup", "aria-label": "Акцентный цвет" });
+      const group = h("div", { class: "swatches", role: "radiogroup", "aria-label": t("Accent color") });
       const items = prefs.accents.map((accent) => {
         const [a, b, c] = colours[accent.id] || [];
         const item = h("button", {
@@ -338,8 +342,8 @@ export default {
       };
       parts.accent = group;
       return ui.card({
-        title: "Акцентный цвет",
-        subtitle: "Наведите на цвет, чтобы примерить его; щелчок сохраняет.",
+        title: t("Accent color"),
+        subtitle: t("Hover over a color to try it on; a click saves it."),
         icon: "palette",
         actions: current,
       }, group);
@@ -364,7 +368,7 @@ export default {
     }
 
     function backgroundPicker() {
-      const group = h("div", { class: "bg-choices", role: "radiogroup", "aria-label": "Фон лаунчера" });
+      const group = h("div", { class: "bg-choices", role: "radiogroup", "aria-label": t("Launcher background") });
       let saved = prefs.prefs.background;
       let items = [];
 
@@ -374,7 +378,7 @@ export default {
           const item = h("button", {
             type: "button", role: "radio", class: "bg-choice", dataset: { bg: bg.id },
             "aria-disabled": disabled ? "true" : null,
-            title: disabled ? "В режиме просмотра окно выбора не открывается." : null,
+            title: disabled ? t("The folder picker does not open in preview mode.") : null,
           }, h("span", { class: "bg-thumb" }, backgroundThumb(bg.id)),
           h("span", { class: "bg-choice__name" }, bg.name));
           item.addEventListener("click", () => {
@@ -443,8 +447,8 @@ export default {
 
       parts.pictureInfo = h("div", { class: "bg-picture" });
       return ui.card({
-        title: "Фон",
-        subtitle: "За всеми страницами лаунчера. Картинка затеняется, чтобы текст оставался читаемым.",
+        title: t("Background"),
+        subtitle: t("Behind all launcher pages. The picture is dimmed so that the text stays readable."),
         icon: "image",
       }, group, parts.pictureInfo);
     }
@@ -454,15 +458,15 @@ export default {
         return;
       }
       const pic = prefs.picture;
-      const pickLabel = pic.chosen ? "Другая картинка…" : "Выбрать картинку…";
+      const pickLabel = pic.chosen ? t("Another picture…") : t("Choose picture…");
       const pick = ui.button({
         label: pickLabel, icon: "folder-open", size: "s",
         disabled: !prefs.can_pick,
-        title: prefs.can_pick ? "PNG, JPEG или WebP до 40 МБ" : "В режиме просмотра окно выбора не открывается.",
+        title: prefs.can_pick ? t("PNG, JPEG or WebP up to 40 MB") : t("The folder picker does not open in preview mode."),
         onClick: pickPicture,
       });
       const forget = pic.chosen ? ui.button({
-        label: "Убрать картинку", icon: "x", kind: "ghost", size: "s",
+        label: t("Remove picture"), icon: "x", kind: "ghost", size: "s",
         onClick: async () => {
           takePrefs(await api.post("/api/appearance/forget-picture", {}));
           parts.backgrounds.setValue(prefs.prefs.background);
@@ -471,12 +475,12 @@ export default {
       let line;
       if (!pic.chosen) {
         line = h("p", { class: "bg-picture__text" },
-          "Своя картинка: PNG, JPEG или WebP до 40 МБ. Лаунчер запоминает только путь к файлу и никуда его не копирует.");
+          t("Your own picture: PNG, JPEG or WebP up to 40 MB. The launcher remembers only the file path and copies it nowhere."));
       } else if (pic.ok) {
         line = h("p", { class: "bg-picture__text" },
           h("span", { class: "mono selectable" }, pic.name), ` · ${fmt.bytes(pic.size)}`);
       } else {
-        line = h("p", { class: "bg-picture__text text-bad" }, `${pic.name}: ${pic.problem} Сейчас показан фон «Сумеречное свечение».`);
+        line = h("p", { class: "bg-picture__text text-bad" }, t`${pic.name}: ${pic.problem} The "Twilight glow" background is shown now.`);
       }
       parts.pictureInfo.replaceChildren(line, h("div", { class: "bg-picture__actions" }, pick, forget));
     }
@@ -489,7 +493,7 @@ export default {
       takePrefs(answer);
       parts.backgrounds.setValue(answer.prefs.background);
       if (answer.chosen) {
-        ctx.toast("Картинка выбрана и показана как фон.", "ok");
+        ctx.toast(t("The picture is chosen and shown as the background."), "ok");
       }
     }
 
@@ -497,23 +501,23 @@ export default {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
       const motion = ui.toggle({
         checked: prefs.prefs.motion === "on",
-        ariaLabel: "Анимации интерфейса",
+        ariaLabel: t("Interface animations"),
         onChange: (on) => setPrefs({ motion: on ? "on" : "off" }),
       });
       const motionField = ui.field({
-        label: "Анимации",
-        hint: "Плавные переходы и мягкое свечение главной кнопки. Выключите, если они отвлекают.",
+        label: t("Animations"),
+        hint: t("Smooth transitions and a soft glow of the main button. Turn them off if they distract you."),
         control: motion,
       });
       const noteReduced = () => motionField.setNote(reduced.matches
-        ? { tone: "info", text: "В Windows выключены эффекты анимации, поэтому лаунчер их не показывает при любом значении." }
+        ? { tone: "info", text: t("Animation effects are turned off in Windows, so the launcher does not show them whatever this is set to.") }
         : null);
       noteReduced();
       reduced.addEventListener("change", noteReduced);
       ctx.signal.addEventListener("abort", () => reduced.removeEventListener("change", noteReduced));
 
       const scale = ui.segmented({
-        ariaLabel: "Масштаб интерфейса",
+        ariaLabel: t("Interface scale"),
         size: "s",
         value: prefs.prefs.ui_scale,
         options: prefs.ui_scales.map((value) => ({ value, label: SCALE_LABEL(value) })),
@@ -521,23 +525,23 @@ export default {
       });
       const compact = ui.toggle({
         checked: Boolean(prefs.prefs.compact),
-        ariaLabel: "Компактная панель разделов",
+        ariaLabel: t("Compact section bar"),
         onChange: (on) => setPrefs({ compact: on }),
       });
       parts.motion = motion;
       parts.scale = scale;
       parts.compact = compact;
-      return ui.card({ title: "Интерфейс", icon: "monitor" },
+      return ui.card({ title: t("Interface"), icon: "monitor" },
         motionField,
         ui.field({
-          label: "Масштаб интерфейса",
-          hint: "Поверх масштаба Windows: текст, кнопки и отступы крупнее или мельче.",
+          label: t("Interface scale"),
+          hint: t("On top of the Windows scale: text, buttons and spacing larger or smaller."),
           control: scale,
         }),
         ui.field({
-          label: "Компактная панель разделов",
-          hint: "Панель слева только со значками; названия разделов — во всплывающих подсказках. Если окно меньше "
-            + "1100 пикселей в ширину, панель сворачивается так и без этой настройки.",
+          label: t("Compact section bar"),
+          hint: t("The left bar shows icons only; section names are in tooltips. If the window is narrower than ")
+            + t("1100 pixels, the bar collapses like this even without this setting."),
           control: compact,
         }));
     }
@@ -571,14 +575,14 @@ export default {
     function behaviourCard() {
       const notify = ui.toggle({
         checked: prefs.prefs.notify_shaders,
-        ariaLabel: "Сообщать о конце подготовки шейдеров",
+        ariaLabel: t("Notify when shader preparation finishes"),
         onChange: (on) => setPrefs({ notify_shaders: on }),
       });
       parts.notify = notify;
       const windowsField = ui.field({
-        label: "Уведомление Windows",
-        hint: "То же сообщение в центре уведомлений Windows, когда окно лаунчера свёрнуто или в фоне. Разрешение "
-          + "даёт браузер окна лаунчера; у каждого запуска лаунчера свой адрес, поэтому оно может понадобиться снова.",
+        label: t("Windows notification"),
+        hint: t("The same message in the Windows notification center when the launcher window is minimized or in the background. Permission ")
+          + t("is given by the launcher window's browser; each launcher run has its own address, so it may be needed again."),
         control: h("span"),
       });
       // What the browser of this window says (Notification.permission): nothing here is assumed.
@@ -586,19 +590,19 @@ export default {
         const slot = windowsField.querySelector(".field__control") || windowsField.lastElementChild;
         let control;
         if (typeof Notification !== "function") {
-          control = ui.unavailable("браузер этого окна не умеет показывать уведомления Windows.");
+          control = ui.unavailable(t("this window's browser cannot show Windows notifications."));
         } else if (Notification.permission === "granted") {
-          control = ui.badge("разрешены", "ok");
+          control = ui.badge(t("allowed"), "ok");
         } else if (Notification.permission === "denied") {
-          control = ui.unavailable("уведомления запрещены в настройках сайта у браузера окна лаунчера.");
+          control = ui.unavailable(t("notifications are blocked in the site settings of the launcher window's browser."));
         } else {
           control = ui.button({
-            label: "Разрешить", icon: "bell", size: "s",
+            label: t("Allow"), icon: "bell", size: "s",
             onClick: async () => {
               const answer = await Notification.requestPermission();
               showPermission();
               if (answer === "granted") {
-                ctx.toast("Уведомления Windows разрешены.", "ok");
+                ctx.toast(t("Windows notifications allowed."), "ok");
               }
             },
           });
@@ -608,35 +612,60 @@ export default {
         }
       };
       showPermission();
-      return ui.card({ title: "Поведение", icon: "bell" },
+      return ui.card({ title: t("Behaviour"), icon: "bell" },
         ui.field({
-          label: "Сообщать о конце подготовки шейдеров",
-          hint: "Когда подготовка шейдеров перед запуском шла дольше 30 секунд, на любой странице лаунчера "
-            + "появится сообщение о том, что она закончилась.",
+          label: t("Notify when shader preparation finishes"),
+          hint: t("When shader preparation before a launch took longer than 30 seconds, a message that it has finished ")
+            + t("will appear on any launcher page."),
           control: notify,
         }),
         windowsField);
     }
 
     function languageCard() {
-      return ui.card({ title: "Язык", icon: "book" },
+      const current = (prefs.prefs && prefs.prefs.language) || lang;
+      const choices = (prefs.languages && prefs.languages.length ? prefs.languages
+        : LANGUAGES.map((entry) => ({ id: entry.code, name: entry.name })));
+      const select = ui.select({
+        options: choices.map((entry) => ({ value: entry.id, label: entry.name })),
+        value: current,
+        ariaLabel: t("Interface language"),
+        onChange: async (code) => {
+          select.setDisabled(true);
+          try {
+            await setPrefs({ language: code });
+          } catch (err) {
+            ctx.toast(err && err.message ? err.message : String(err), "bad");
+            select.setDisabled(false);
+            return;
+          }
+          // The texts of every page are made when the page loads: a new language needs a reload.
+          if (setLanguage(code)) {
+            window.location.reload();
+          } else {
+            select.setDisabled(false);
+          }
+        },
+      });
+      return ui.card({ title: t("Language"), icon: "book" },
         ui.field({
-          label: "Интерфейс: русский",
-          hint: "Другого языка у лаунчера нет. Тексты самой игры задаются в её настройках.",
+          label: t("Interface language"),
+          hint: t("English is the default. The launcher reloads to show the new language. The game's own texts are set in its settings."),
+          control: select,
         }));
     }
 
     function storageCard() {
       parts.settingsDir = h("div", { class: "settings-path mono selectable" });
       const open = ui.button({
-        label: "Открыть папку", icon: "folder", size: "s",
+        label: t("Open folder"), icon: "folder", size: "s",
         onClick: () => openFolder("settings"),
       });
-      return ui.card({ title: "Где хранятся настройки", icon: "save", actions: open },
+      return ui.card({ title: t("Where settings are kept"), icon: "save", actions: open },
         ui.kv([
-          ["Лаунчер VICTORA", parts.settingsDir, "appearance.json и файлы других разделов"],
-          ["Папки игры, данных и модов", h("span", { class: "mono selectable" }, "%APPDATA%\\Leonida\\launcher.json"),
-            "общий файл со старым лаунчером Leonida"],
+          [t("VICTORA launcher"), parts.settingsDir, t("appearance.json and the files of other sections")],
+          [t("Game, data and mods folders"), h("span", { class: "mono selectable" }, "%APPDATA%\\Leonida\\launcher.json"),
+            t("a file shared with the old Leonida launcher")],
         ], { stack: true }));
     }
 
@@ -645,35 +674,36 @@ export default {
     function build() {
       parts.folderBody = h("div", { class: "settings-folders" });
       const reset = ui.button({
-        label: "Сбросить внешний вид", icon: "undo", kind: "ghost", size: "s",
+        label: t("Reset appearance"), icon: "undo", kind: "ghost", size: "s",
         onClick: async () => {
           const sure = await ctx.confirm({
-            title: "Сбросить внешний вид?",
-            text: "Цвет, фон, анимации, масштаб и сообщения вернутся к исходным. Выбранная картинка будет забыта "
-              + "(сам файл останется на месте). Папки не изменятся.",
-            confirmLabel: "Сбросить",
+            title: t("Reset appearance?"),
+            text: t("Color, background, animations, scale and messages will go back to the originals. The chosen picture will be forgotten ")
+              + t("(the file itself stays where it is). Folders will not change."),
+            confirmLabel: t("Reset"),
           });
           if (sure) {
             const answer = await api.post("/api/appearance/reset", { confirm: true });
             showPrefs(answer);
             ctx.applyAppearance(answer.look);
-            ctx.toast("Внешний вид сброшен.", "ok");
+            ctx.toast(t("Appearance reset."), "ok");
           }
         },
       });
 
       host.replaceChildren(
+        runtimes,
         ui.section({
-          title: "Папки",
-          description: "Хранятся вместе со старым лаунчером Leonida: он видит те же папки. Путь выбирается "
-            + "только в окне Windows.",
-        }, ui.card({ icon: "folder", title: "Игра, данные и моды" }, parts.folderBody)),
-        ui.section({ title: "Внешний вид", actions: reset },
+          title: t("Folders"),
+          description: t("Kept together with the old Leonida launcher: it sees the same folders. A path is chosen ")
+            + t("only in the Windows dialog."),
+        }, ui.card({ icon: "folder", title: t("Game, data and mods") }, parts.folderBody)),
+        ui.section({ title: t("Appearance"), actions: reset },
           accentPicker(),
           ui.grid({ min: "34rem" }, backgroundPicker(), interfaceCard())),
-        ui.section({ title: "Поведение и язык" },
+        ui.section({ title: t("Behaviour and language") },
           ui.grid({ min: "34rem" }, behaviourCard(), languageCard())),
-        ui.section({ title: "Файлы" }, storageCard()),
+        ui.section({ title: t("Files") }, storageCard()),
       );
       parts.built = true;
       showFolders(folders);

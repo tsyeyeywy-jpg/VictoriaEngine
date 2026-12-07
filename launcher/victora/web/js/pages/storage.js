@@ -3,44 +3,46 @@
 // folders with "open", and the clean-ups: each one shows what goes and how much it frees before anything is deleted.
 // Saves and the game folder are never cleaned here; the shader cache only by its own red button.
 
+import { t, pl } from "../i18n.js";
+
 const KINDS_NOTE = {
-  game: "ваша копия игры",
-  cache: "переведённые шейдеры и конвейеры",
-  saves: "сохранения игры",
-  save_backups: "ZIP-копии и удалённые сохранения",
-  quarantine: "повреждённые файлы кэша",
-  data_other: "временные файлы и настройки игры",
-  logs: "журналы запусков и замеры",
-  captures: "снимки F9",
-  screenshots: "скриншоты F4",
-  dxcache: "кэш драйвера, общий для всех игр",
-  builds: "leonida.exe и файлы сборки",
+  game: t("your copy of the game"),
+  cache: t("translated shaders and pipelines"),
+  saves: t("game saves"),
+  save_backups: t("ZIP copies and deleted saves"),
+  quarantine: t("damaged cache files"),
+  data_other: t("temporary files and game settings"),
+  logs: t("launch logs and measurements"),
+  captures: t("F9 snapshots"),
+  screenshots: t("F4 screenshots"),
+  dxcache: t("driver cache shared by all games"),
+  builds: t("leonida.exe and build files"),
 };
 
 const CLEANUP_CARDS = [
   {
-    kind: "logs", title: "Старые журналы", icon: "file-text",
-    text: "play-*.log старше пяти последних (скрипт запуска обычно удаляет их сам) и папки замеров measure-*, "
-      + "кроме пяти новых. Папку kept не трогает.",
+    kind: "logs", title: t("Old logs"), icon: "file-text",
+    text: t("play-*.log older than the last five (the launch script usually deletes them itself) and measure-* measurement folders, ")
+      + t("except the five newest. The kept folder is not touched."),
   },
   {
-    kind: "quarantine", title: "Карантин кэша", icon: "archive",
-    text: "Повреждённые файлы кэша, которые сюда перенесла проверка. Если игра работает нормально, они не нужны.",
+    kind: "quarantine", title: t("Cache quarantine"), icon: "archive",
+    text: t("Damaged cache files the check moved here. If the game works normally, they are not needed."),
   },
   {
-    kind: "captures", title: "Старые захваты кадров", icon: "image",
-    text: "Снимки F9 в папке captures, изменённые раньше выбранного срока.",
+    kind: "captures", title: t("Old frame captures"), icon: "image",
+    text: t("F9 snapshots in the captures folder changed before the chosen age."),
   },
   {
-    kind: "shader-cache", title: "Кэш шейдеров", icon: "trash", danger: true,
-    text: "Удаляет переведённые шейдеры, собранные конвейеры и картинки (cache-2). Нужно только при поломке кэша: "
-      + "следующий запуск соберёт всё заново, это минуты.",
+    kind: "shader-cache", title: t("Shader cache"), icon: "trash", danger: true,
+    text: t("Deletes the translated shaders, built pipelines and pictures (cache-2). Needed only when the cache is broken: ")
+      + t("the next launch rebuilds everything, which takes minutes."),
   },
 ];
 
 export default {
   id: "storage",
-  title: "Хранилище",
+  title: t("Storage"),
   icon: "hard-drive",
   order: 80,
 
@@ -57,7 +59,7 @@ export default {
       const bar = ui.progress({ size: "s" });
       let jobId = null;
       const cancel = ui.button({
-        label: "Отменить", icon: "x", kind: "ghost", size: "s",
+        label: t("Cancel"), icon: "x", kind: "ghost", size: "s",
         onClick: () => (jobId ? api.post(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {}) : null),
       });
       const root = h("div", { class: "st-job", hidden: true }, h("div", { class: "st-job__bar" }, bar), cancel);
@@ -65,12 +67,12 @@ export default {
       root.follow = (id) => {
         jobId = id;
         root.hidden = false;
-        bar.set({ label: "Запуск…", value: null, text: "" });
+        bar.set({ label: t("Launch…"), value: null, text: "" });
         cancel.setDisabled(false);
         return ctx.trackJob(id, (job) => {
           const share = Number.isFinite(job.done) && Number.isFinite(job.total) && job.total > 0
             ? job.done / job.total : null;
-          bar.set({ label: job.cancel_requested ? "Отменяется…" : (job.text || job.title || "Выполняется…"),
+          bar.set({ label: job.cancel_requested ? t("Cancelling…") : (job.text || job.title || t("Running…")),
             value: share, text: share !== null ? fmt.share(share) : "" });
           cancel.setDisabled(Boolean(job.cancel_requested));
         }).then((job) => {
@@ -87,28 +89,28 @@ export default {
     function ended(job, quiet) {
       if (job.state === "done") {
         if (!quiet) {
-          ctx.toast((job.result && job.result.text) || job.text || "Готово.", "ok");
+          ctx.toast((job.result && job.result.text) || job.text || t("Done."), "ok");
         }
         return job.result || {};
       }
-      ctx.toast(job.state === "cancelled" ? "Отменено." : (job.error || "Не удалось."),
+      ctx.toast(job.state === "cancelled" ? t("Cancelled.") : (job.error || t("Failed.")),
         job.state === "cancelled" ? "info" : "bad");
       return null;
     }
 
-    const files = (n) => fmt.count(n, "файл", "файла", "файлов");
+    const files = (n) => fmt.count(n, ...pl("file|files"));
     // What a clean-up plan removes, in words: "3 папки", "5 файлов", "2 файла и 1 папку".
     const planWhat = (plan) => fmt.list([
       plan.files ? files(plan.files) : null,
-      plan.folders ? fmt.count(plan.folders, "папку", "папки", "папок") : null,
+      plan.folders ? fmt.count(plan.folders, ...pl("folder|folders", 1)) : null,
     ]);
 
     // ---------------------------------------------------------------- frame
 
-    const scanBtn = ui.button({ label: "Пересчитать", icon: "refresh", kind: "primary", onClick: () => rescan(true) });
+    const scanBtn = ui.button({ label: t("Recount"), icon: "refresh", kind: "primary", onClick: () => rescan(true) });
     el.append(ui.pageHeader({
-      title: "Хранилище",
-      subtitle: "Где лежат игра, кэши и сохранения, сколько места они занимают и что можно безопасно убрать.",
+      title: t("Storage"),
+      subtitle: t("Where the game, caches and saves are, how much space they take and what can be safely removed."),
       actions: scanBtn,
     }));
     const scanJob = jobBar();
@@ -118,7 +120,7 @@ export default {
     try {
       info = await api.get("/api/maintenance/storage", null, { signal: ctx.signal });
     } catch (err) {
-      loading.replaceWith(ui.banner({ kind: "bad", title: "Хранилище не открылось", text: err.message }));
+      loading.replaceWith(ui.banner({ kind: "bad", title: t("Storage did not open"), text: err.message }));
       return () => {};
     }
     loading.remove();
@@ -159,33 +161,33 @@ export default {
       const share = disk.total > 0 ? disk.used / disk.total : null;
       const freeShare = disk.total > 0 ? disk.free / disk.total : 1;
       const tone = freeShare < 0.08 ? "bad" : freeShare < 0.15 ? "warn" : null;
-      return ui.card({ title: `Диск ${disk.drive}`, icon: "hard-drive", tone: tone === "bad" ? "bad" : null },
-        ui.progress({ label: "Занято", value: share, text: fmt.share(share), tone, size: "l" }),
-        ui.row(ui.num(fmt.bytes(disk.free)), h("span", { class: "muted" }, `свободно из ${fmt.bytes(disk.total)}`)),
+      return ui.card({ title: t`Drive ${disk.drive}`, icon: "hard-drive", tone: tone === "bad" ? "bad" : null },
+        ui.progress({ label: t("Used"), value: share, text: fmt.share(share), tone, size: "l" }),
+        ui.row(ui.num(fmt.bytes(disk.free)), h("span", { class: "muted" }, t`free of ${fmt.bytes(disk.total)}`)),
         disk.roles.length
           ? ui.row(...disk.roles.map((role) => ui.chip({ label: role, tone: "accent" })))
-          : h("p", { class: "muted" }, "Лаунчер здесь ничего не хранит."));
+          : h("p", { class: "muted" }, t("The launcher keeps nothing here.")));
     }
 
     function renderDisks() {
       disksBody.replaceChildren(info.disks.length
         ? h("div", { class: "grid st-fit" }, info.disks.map(diskCard))
-        : ui.emptyState({ icon: "hard-drive", title: "Дисков не нашлось", text: "Windows не назвала ни одного диска." }));
+        : ui.emptyState({ icon: "hard-drive", title: t("No drives found"), text: t("Windows did not name any drive.") }));
     }
 
     // ---------------------------------------------------------------- Что занимает место
 
     const usageBody = h("div", { class: "stack" });
     const viewPick = ui.segmented({
-      ariaLabel: "Что показать", size: "s", value: view,
-      options: [{ value: "all", label: "Всё" }, { value: "nogame", label: "Без игры" }],
+      ariaLabel: t("What to show"), size: "s", value: view,
+      options: [{ value: "all", label: t("Everything") }, { value: "nogame", label: t("Without the game") }],
       onChange: (next) => {
         view = next;
         renderUsage();
       },
     });
-    const usageCard = ui.card({ title: "По видам данных", icon: "chart", actions: viewPick,
-      subtitle: "Игра, кэши, сохранения, журналы и сборки — по настоящим размерам папок." }, usageBody);
+    const usageCard = ui.card({ title: t("By kind of data"), icon: "chart", actions: viewPick,
+      subtitle: t("Game, caches, saves, logs and builds — by the real sizes of the folders.") }, usageBody);
 
     function drivesOf(id) {
       const folder = info.scan && info.scan.folders ? info.scan.folders[id === "data_other" ? "data" : id] : null;
@@ -199,22 +201,22 @@ export default {
       if (!scan || !Array.isArray(scan.kinds)) {
         usageBody.append(scanJob.busy()
           ? ui.skeleton({ lines: 3 })
-          : ui.emptyState({ icon: "chart", title: "Ещё не подсчитано",
-            text: "Нажмите «Пересчитать»: лаунчер обойдёт папки и посчитает их размер." }));
+          : ui.emptyState({ icon: "chart", title: t("Not counted yet"),
+            text: t("Press \"Recount\": the launcher will walk the folders and count their size.") }));
         return;
       }
       const kinds = scan.kinds.filter((kind) => kind.bytes > 0 && (view === "all" || kind.id !== "game"));
       const total = kinds.reduce((sum, kind) => sum + kind.bytes, 0);
       if (!total) {
-        usageBody.append(ui.emptyState({ compact: true, icon: "chart", title: "Пусто",
-          text: "В известных лаунчеру папках пока ничего нет." }));
+        usageBody.append(ui.emptyState({ compact: true, icon: "chart", title: t("Empty"),
+          text: t("There is nothing in the folders the launcher knows yet.") }));
         return;
       }
       const summary = kinds.map((kind) => `${kind.label}: ${fmt.bytes(kind.bytes)}`).join("; ");
       usageBody.append(
-        ui.row(ui.stat({ label: view === "all" ? "Всего в известных папках" : "Всего без игры", value: fmt.bytes(total),
+        ui.row(ui.stat({ label: view === "all" ? t("Total in known folders") : t("Total without the game"), value: fmt.bytes(total),
           size: "l", tone: "gradient", plain: true }),
-        h("span", { class: "muted" }, `подсчитано ${fmt.ago(scan.at)}`)),
+        h("span", { class: "muted" }, t`counted ${fmt.ago(scan.at)}`)),
         h("div", { class: "st-bar", role: "img", "aria-label": summary },
           kinds.map((kind) => h("div", {
             class: "st-bar__seg", dataset: { kind: kind.id }, title: `${kind.label}: ${fmt.bytes(kind.bytes)}`,
@@ -230,8 +232,8 @@ export default {
       );
       const game = scan.folders && scan.folders.game;
       if (game && game.cached) {
-        usageBody.append(h("p", { class: "muted" }, "Размер папки игры взят из прошлого подсчёта: с тех пор в ней ничего "
-          + "не добавилось и не удалилось. «Пересчитать» обходит её заново."));
+        usageBody.append(h("p", { class: "muted" }, t("The game folder size is taken from the previous count: nothing has been added to it ")
+          + t("or removed since. \"Recount\" walks it again.")));
       }
     }
 
@@ -242,26 +244,26 @@ export default {
     async function openFolder(row) {
       const answer = await api.post("/api/maintenance/open", { what: row.id });
       if (answer && answer.preview) {
-        ctx.toast(`Режим просмотра: открылась бы папка ${answer.would_open}`, "info");
+        ctx.toast(t`Preview mode: the folder ${answer.would_open} would have opened`, "info");
       }
     }
 
     function renderFolders() {
       foldersBody.replaceChildren(ui.table({
-        caption: "Папки лаунчера",
+        caption: t("Launcher folders"),
         columns: [
-          { key: "label", label: "Папка", render: (r) => h("div", { class: "st-folder" },
+          { key: "label", label: t("Folder"), render: (r) => h("div", { class: "st-folder" },
             h("span", { class: "st-folder__name" }, r.label), h("span", { class: "muted" }, r.hint)) },
-          { key: "path", label: "Путь", render: (r) => (r.path
-            ? h("span", { class: "mono st-path", title: r.path }, fmt.path(r.path, 56)) : h("span", { class: "dim" }, "не выбрана")) },
-          { key: "bytes", label: "Размер", align: "right", nowrap: true, sortable: true,
+          { key: "path", label: t("Path"), render: (r) => (r.path
+            ? h("span", { class: "mono st-path", title: r.path }, fmt.path(r.path, 56)) : h("span", { class: "dim" }, t("not selected"))) },
+          { key: "bytes", label: t("Size"), align: "right", nowrap: true, sortable: true,
             sortValue: (r) => (Number.isFinite(r.bytes) ? r.bytes : -1),
-            render: (r) => (!r.exists ? h("span", { class: "dim" }, "нет папки")
+            render: (r) => (!r.exists ? h("span", { class: "dim" }, t("no folder"))
               : Number.isFinite(r.bytes) ? ui.num(fmt.bytes(r.bytes)) : null) },
-          { key: "files", label: "Файлов", align: "right", nowrap: true,
+          { key: "files", label: t("Files", 1), align: "right", nowrap: true,
             render: (r) => (r.exists && Number.isFinite(r.files) ? fmt.int(r.files) : null) },
           { key: "open", label: "", align: "right", render: (r) => ui.iconButton({
-            icon: "folder-open", label: `Открыть: ${r.label}`, size: "s", disabled: !r.exists,
+            icon: "folder-open", label: t`Open: ${r.label}`, size: "s", disabled: !r.exists,
             onClick: () => openFolder(r) }) },
         ],
         rows: info.folders,
@@ -277,21 +279,21 @@ export default {
       const query = kind === "captures" ? { kind, days: captureDays } : { kind };
       const plan = await api.get("/api/maintenance/cleanup", query);
       if (!plan.count) {
-        ctx.toast(`${plan.title}: удалять нечего.`, "info");
+        ctx.toast(t`${plan.title}: nothing to delete.`, "info");
         return;
       }
       const items = plan.items.slice(0, 30).map((item) => `${item.name} — ${fmt.bytes(item.bytes)}`);
       if (plan.count > items.length) {
-        items.push(`… и ещё ${plan.count - items.length}`);
+        items.push(t`… and ${plan.count - items.length} more`);
       }
       const cost = plan.cost
-        ? `\n\nСледующий запуск заново переведёт шейдеры и соберёт конвейеры: это минуты (${plan.cost}).` : "";
+        ? t`\n\nThe next launch will translate the shaders and build the pipelines again: that takes minutes (${plan.cost}).` : "";
       const yes = await ctx.confirm({
-        title: `${plan.title}: удалить ${planWhat(plan)}?`,
+        title: t`${plan.title}: delete ${planWhat(plan)}?`,
         danger: true,
-        text: `Освободится ${fmt.bytes(plan.bytes)} в ${plan.folder}. Удаление необратимо.${cost}`,
+        text: t`${fmt.bytes(plan.bytes)} will be freed on ${plan.folder}. Deletion cannot be undone.${cost}`,
         items,
-        confirmLabel: `Удалить ${fmt.bytes(plan.bytes)}`,
+        confirmLabel: t`Delete ${fmt.bytes(plan.bytes)}`,
       });
       if (!yes) {
         return;
@@ -308,7 +310,7 @@ export default {
 
     const cleanupCards = CLEANUP_CARDS.map((entry) => {
       const btn = ui.button({
-        label: entry.danger ? "Очистить кэш шейдеров" : "Посмотреть и очистить",
+        label: entry.danger ? t("Clear shader cache") : t("Review and clear"),
         icon: entry.danger ? "trash" : "search", kind: entry.danger ? "danger" : "secondary",
         onClick: () => cleanup(entry.kind),
       });
@@ -316,11 +318,11 @@ export default {
       let extra = null;
       if (entry.kind === "captures") {
         extra = ui.field({
-          label: "Старше", stack: false,
+          label: t("Older than"), stack: false,
           control: ui.select({
-            ariaLabel: "Старше скольких дней", value: captureDays,
-            options: [{ value: 7, label: "7 дней" }, { value: 30, label: "30 дней" }, { value: 90, label: "90 дней" },
-              { value: 365, label: "года" }],
+            ariaLabel: t("Older than how many days"), value: captureDays,
+            options: [{ value: 7, label: t("7 days") }, { value: 30, label: t("30 days") }, { value: 90, label: t("90 days") },
+              { value: 365, label: t("a year") }],
             onChange: (next) => {
               captureDays = next;
             },
@@ -334,14 +336,14 @@ export default {
     // ---------------------------------------------------------------- layout
 
     el.append(
-      ui.section({ title: "Диски", description: "Все несъёмные диски этого ПК и что лаунчер на них держит." }, disksBody),
-      ui.section({ title: "Что занимает место" }, usageCard),
-      ui.section({ title: "Папки", description: "Открываются в Проводнике. Пути задаются на странице «Настройки».",
-        actions: ui.button({ label: "Настройки", icon: "settings", size: "s", kind: "ghost",
+      ui.section({ title: t("Drives"), description: t("All fixed drives of this PC and what the launcher keeps on them.") }, disksBody),
+      ui.section({ title: t("What takes up space") }, usageCard),
+      ui.section({ title: t("Folders"), description: t("They open in Explorer. Paths are set on the \"Settings\" page."),
+        actions: ui.button({ label: t("Settings"), icon: "settings", size: "s", kind: "ghost",
           onClick: () => ctx.go("settings") }) },
         ui.card({ flush: true }, foldersBody)),
-      ui.section({ title: "Очистка", description: "Каждая очистка сначала показывает, что уйдёт и сколько места "
-        + "освободится. Сохранения и папку игры эта страница не трогает." },
+      ui.section({ title: t("Cleanup"), description: t("Each cleanup first shows what will go and how much space will be ")
+        + t("freed. This page does not touch saves or the game folder.") },
       cleanupJob, ui.grid({ min: "17rem" }, ...cleanupCards)),
     );
 

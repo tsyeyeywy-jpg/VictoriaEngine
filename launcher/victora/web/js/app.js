@@ -11,25 +11,26 @@ import api, { connectEvents } from "./api.js";
 import * as ui from "./ui.js";
 import fmt from "./format.js";
 import { icon } from "./icons.js";
+import { t, lang, setLanguage } from "./i18n.js";
 
 const { h } = ui;
 
 /** The pages, in the order of the rail; a module's own title/icon/order win, these stand in when it fails. */
 export const PAGES = [
-  { id: "home", title: "Играть", icon: "play", order: 10 },
-  { id: "install", title: "Установка", icon: "package", order: 14 },
-  { id: "system", title: "Оборудование", icon: "cpu", order: 16 },
-  { id: "graphics", title: "Графика", icon: "sliders", order: 20 },
-  { id: "shaders", title: "Шейдеры", icon: "layers", order: 25 },
-  { id: "controls", title: "Управление", icon: "gamepad", order: 30 },
-  { id: "mods", title: "Моды", icon: "puzzle", order: 40 },
-  { id: "saves", title: "Сохранения", icon: "save", order: 50 },
-  { id: "monitor", title: "Мониторинг", icon: "activity", order: 60 },
-  { id: "logs", title: "Журналы", icon: "list", order: 65 },
-  { id: "tools", title: "Инструменты", icon: "tools", order: 70 },
-  { id: "storage", title: "Хранилище", icon: "hard-drive", order: 80 },
-  { id: "settings", title: "Настройки", icon: "settings", order: 90 },
-  { id: "about", title: "О лаунчере", icon: "info", order: 100 },
+  { id: "home", title: t("Play"), icon: "play", order: 10 },
+  { id: "install", title: t("Installation"), icon: "package", order: 14 },
+  { id: "system", title: t("Hardware"), icon: "cpu", order: 16 },
+  { id: "graphics", title: t("Graphics"), icon: "sliders", order: 20 },
+  { id: "shaders", title: t("Shaders"), icon: "layers", order: 25 },
+  { id: "controls", title: t("Controls"), icon: "gamepad", order: 30 },
+  { id: "mods", title: t("Mods"), icon: "puzzle", order: 40 },
+  { id: "saves", title: t("Saves"), icon: "save", order: 50 },
+  { id: "monitor", title: t("Monitoring"), icon: "activity", order: 60 },
+  { id: "logs", title: t("Logs"), icon: "list", order: 65 },
+  { id: "tools", title: t("Tools"), icon: "tools", order: 70 },
+  { id: "storage", title: t("Storage"), icon: "hard-drive", order: 80 },
+  { id: "settings", title: t("Settings"), icon: "settings", order: 90 },
+  { id: "about", title: t("About"), icon: "info", order: 100 },
 ];
 const FOOT_FROM = 90;           // pages of this order and later stand at the foot of the rail
 const DEFAULT_PAGE = "home";
@@ -37,9 +38,10 @@ const APP_TITLE = "VICTORA Engine Launcher";
 export const ACCENTS = ["violet", "pink", "cyan", "green", "orange", "gold", "red", "blue"];
 export const BACKGROUNDS = ["glow", "dusk", "plain", "image"];
 const MODULE_NAMES = {
-  install: "установка и папки", config: "графика и команда запуска", hardware: "сведения о ПК",
-  runner: "запуск игры", controls: "управление", library: "моды и сохранения", maintenance: "инструменты и хранилище", shaders: "Шейдеры",
-  appearance: "внешний вид",
+  runtimes: t("runtimes"),
+  install: t("installation and folders"), config: t("graphics and launch command"), hardware: t("PC information"),
+  runner: t("game launch"), controls: t("controls"), library: t("mods and saves"), maintenance: t("tools and storage"), shaders: t("Shaders"),
+  appearance: t("appearance"),
 };
 const TOAST_ICONS = { info: "info", ok: "check-circle", warn: "alert", bad: "x-circle" };
 const TOASTS_SHOWN = 5;
@@ -60,7 +62,7 @@ const dom = {};
 
 function message(err) {
   if (!err) {
-    return "Неизвестная ошибка.";
+    return t("Unknown error.");
   }
   return err.message ? String(err.message) : String(err);
 }
@@ -188,12 +190,12 @@ export function applyAppearance(look) {
 // ------------------------------------------------------------------ the frame
 
 function buildFrame() {
-  dom.nav = h("nav", { class: "nav", "aria-label": "Разделы лаунчера" });
+  dom.nav = h("nav", { class: "nav", "aria-label": t("Launcher sections") });
   dom.statusText = h("span", { class: "rail__status-text" });
   dom.status = h("div", { class: "rail__status", role: "status" }, h("span", { class: "rail__dot" }), dom.statusText);
   dom.version = h("div", { class: "rail__version" });
   dom.rail = h("aside", { class: "rail", "aria-label": APP_TITLE },
-    h("a", { class: "rail__brand", href: `#/${DEFAULT_PAGE}`, "aria-label": `${APP_TITLE}: на главную` },
+    h("a", { class: "rail__brand", href: `#/${DEFAULT_PAGE}`, "aria-label": t`${APP_TITLE}: home` },
       h("img", { class: "rail__mark", src: "/img/logo.svg", alt: "", width: "40", height: "40" }),
       h("span", { class: "rail__name" },
         h("span", { class: "rail__word" }, "VICTORA"),
@@ -276,20 +278,20 @@ function renderStatus() {
     return;
   }
   let state = "idle";
-  let words = "Лаунчер на связи";
+  let words = t("Launcher connected");
   if (shell.connection === "lost" || shell.connection === "refused" || shell.connection === "gone") {
     state = "offline";
-    words = "Нет связи с лаунчером";
+    words = t("No connection to the launcher");
   } else if (shell.connection === "connecting") {
-    words = "Подключение…";
+    words = t("Connecting…");
   } else {
     const running = runningNow();
     if (running === true) {
       state = "running";
       const own = (shell.run && shell.run.running) || (shell.state && shell.state.runner && shell.state.runner.running);
-      words = own || !otherGame() ? "Игра запущена" : "Игра запущена (не из этого окна)";
+      words = own || !otherGame() ? t("Game running") : t("Game running (not from this window)");
     } else if (running === false) {
-      words = "Игра не запущена";
+      words = t("Game not running");
     }
   }
   dom.status.dataset.state = state;
@@ -302,8 +304,8 @@ function renderVersion() {
     return;
   }
   const app = (shell.state && shell.state.app) || {};
-  dom.version.replaceChildren(h("span", {}, `Версия ${app.version || fmt.DASH}`),
-    app.repo_commit ? h("span", { class: "mono", title: "Коммит репозитория" }, app.repo_commit) : null);
+  dom.version.replaceChildren(h("span", {}, t`Version ${app.version || fmt.DASH}`),
+    app.repo_commit ? h("span", { class: "mono", title: t("Repository commit") }, app.repo_commit) : null);
 }
 
 // ------------------------------------------------------------------ banners
@@ -312,43 +314,43 @@ function bannerList() {
   const list = [];
   const app = (shell.state && shell.state.app) || {};
   if (shell.connection === "lost") {
-    list.push({ key: "connection", kind: "bad", title: "Нет связи с лаунчером",
-      text: "Окно консоли лаунчера закрыто или он перезапускается. Страница переподключится сама, как только он ответит." });
+    list.push({ key: "connection", kind: "bad", title: t("No connection to the launcher"),
+      text: t("The launcher's console window is closed or it is restarting. The page will reconnect by itself as soon as it answers.") });
   } else if (shell.connection === "refused") {
-    list.push({ key: "connection", kind: "warn", title: "Лаунчер был перезапущен",
-      text: "Эта страница осталась от прошлого запуска. Обновите её, чтобы продолжить.",
-      actions: ui.button({ label: "Обновить страницу", icon: "refresh", size: "s", kind: "secondary",
+    list.push({ key: "connection", kind: "warn", title: t("The launcher was restarted"),
+      text: t("This page is left over from a previous launch. Reload it to continue."),
+      actions: ui.button({ label: t("Reload page"), icon: "refresh", size: "s", kind: "secondary",
         onClick: () => window.location.reload() }) });
   } else if (shell.connection === "gone") {
-    list.push({ key: "connection", kind: "bad", title: "Лаунчер закрыт",
-      text: "Запустите VictoraLauncher.bat снова: эта страница обновится сама, когда он ответит.",
-      actions: ui.button({ label: "Проверить", icon: "refresh", size: "s", kind: "secondary", onClick: checkAlive }) });
+    list.push({ key: "connection", kind: "bad", title: t("The launcher is closed"),
+      text: t("Run VictoraLauncher.bat again: this page will reload by itself when it answers."),
+      actions: ui.button({ label: t("Check"), icon: "refresh", size: "s", kind: "secondary", onClick: checkAlive }) });
   }
   if (app.can_run === false) {
-    list.push({ key: "preview", kind: "info", title: "Режим просмотра: ничего не запускается",
-      text: "Лаунчер открыт с --no-run. Кнопки запуска и инструменты отвечают командой, которую выполнили бы, "
-        + "и ничего не запускают." + (app.isolated ? " Настройки хранятся в отдельной папке: ваши файлы не затрагиваются." : "") });
+    list.push({ key: "preview", kind: "info", title: t("Preview mode: nothing is launched"),
+      text: t("The launcher was opened with --no-run. Launch buttons and tools answer with the command they would run, ")
+        + t("and launch nothing.") + (app.isolated ? t(" Settings are kept in a separate folder: your files are not touched.") : "") });
   } else if (app.isolated) {
-    list.push({ key: "isolated", kind: "info", title: "Отдельная папка настроек",
-      text: "Лаунчер открыт с --settings-dir: ваши обычные настройки, сохранения и моды не затрагиваются." });
+    list.push({ key: "isolated", kind: "info", title: t("Separate settings folder"),
+      text: t("The launcher was opened with --settings-dir: your usual settings, saves and mods are not touched.") });
   }
   const broken = Object.entries(app.modules || {}).filter(([, status]) => status !== "ok");
   if (broken.length) {
     list.push({ key: "modules", kind: "bad", dismissible: true,
-      title: broken.length === 1 ? "Часть лаунчера не загрузилась" : "Части лаунчера не загрузились",
+      title: broken.length === 1 ? t("Part of the launcher did not load") : t("Parts of the launcher did not load"),
       text: h("ul", {}, broken.map(([name, status]) => h("li", {},
         h("strong", {}, `${MODULE_NAMES[name] || name} `), h("span", { class: "mono" }, `(${name}): `),
         String(status).replace(/^error:\s*/, "")))) });
   }
   const stateErrors = Object.entries(app.state_errors || {});
   if (stateErrors.length) {
-    list.push({ key: "state-errors", kind: "warn", dismissible: true, title: "Не все сведения получены",
+    list.push({ key: "state-errors", kind: "warn", dismissible: true, title: t("Not all information was received"),
       text: h("ul", {}, stateErrors.map(([name, error]) => h("li", {},
         h("strong", {}, `${MODULE_NAMES[name] || name}: `), String(error)))) });
   }
   const failedPages = [...shell.pages.values()].filter((entry) => entry.error);
   if (failedPages.length) {
-    list.push({ key: "pages", kind: "warn", dismissible: true, title: "Не все страницы загрузились",
+    list.push({ key: "pages", kind: "warn", dismissible: true, title: t("Not all pages loaded"),
       text: failedPages.map((entry) => `${entry.title}: ${entry.error}`).join(" · ") });
   }
   return list;
@@ -420,7 +422,7 @@ export function toast(textValue, kind = "info", options = {}) {
   const el = h("div", { class: "toast", "data-kind": tone, role: tone === "bad" ? "alert" : "status" },
     h("span", { class: "toast__icon" }, icon(TOAST_ICONS[tone])),
     h("div", { class: "toast__text" }, String(textValue ?? "")),
-    ui.iconButton({ icon: "x", label: "Закрыть уведомление", size: "s", onClick: () => dismiss() }));
+    ui.iconButton({ icon: "x", label: t("Close notification"), size: "s", onClick: () => dismiss() }));
   const dismiss = () => {
     clearTimeout(timer);
     leave(el);
@@ -450,18 +452,18 @@ const jobCards = new Map();
 
 function jobWords(job) {
   if (job.state === "failed") {
-    return job.error || "Не удалось.";
+    return job.error || t("Failed.");
   }
   if (job.state === "cancelled") {
-    return "Отменено.";
+    return t("Cancelled.");
   }
   if (job.state === "done") {
-    return job.text || "Готово.";
+    return job.text || t("Done.");
   }
   if (job.cancel_requested) {
-    return "Отменяется…";
+    return t("Cancelling…");
   }
-  return job.text || "Выполняется…";
+  return job.text || t("Running…");
 }
 
 function onJob(job) {
@@ -476,9 +478,9 @@ function onJob(job) {
     const titleEl = h("div", { class: "job-card__title" });
     const textEl = h("div", { class: "job-card__text" });
     const bar = ui.progress({ size: "s" });
-    const cancel = ui.iconButton({ icon: "x", label: "Отменить", size: "s", onClick: () =>
+    const cancel = ui.iconButton({ icon: "x", label: t("Cancel"), size: "s", onClick: () =>
       api.post(`/api/jobs/${job.id}/cancel`, {}) });
-    const close = ui.iconButton({ icon: "x", label: "Скрыть", size: "s", onClick: () => {
+    const close = ui.iconButton({ icon: "x", label: t("Hide"), size: "s", onClick: () => {
       jobCards.delete(job.id);
       leave(el);
     } });
@@ -490,7 +492,7 @@ function onJob(job) {
     syncStack();
   }
   card.el.dataset.state = job.state;
-  card.titleEl.textContent = job.title || job.name || "Задание";
+  card.titleEl.textContent = job.title || job.name || t("Job");
   card.textEl.textContent = jobWords(job);
   card.textEl.title = card.textEl.textContent;
   const running = job.state === "running";
@@ -776,7 +778,7 @@ async function show(id, rest) {
   const byUser = shell.userNav;
   shell.userNav = false;
   if (entry.error) {
-    el.append(...pageError(entry, "Страница не загрузилась", entry.error));
+    el.append(...pageError(entry, t("The page did not load"), entry.error));
   } else {
     try {
       let cleanup = entry.module.mount(el, scope.ctx);
@@ -793,7 +795,7 @@ async function show(id, rest) {
     } catch (err) {
       console.error(err);
       if (shell.current && shell.current.scope === scope) {
-        el.replaceChildren(...pageError(entry, "Страница не открылась", err));
+        el.replaceChildren(...pageError(entry, t("The page did not open"), err));
       }
     }
   }
@@ -812,11 +814,11 @@ async function loadPages() {
     const result = results[index];
     const entry = { ...page, module: null, error: null };
     if (result.status === "rejected") {
-      entry.error = `не загрузился модуль pages/${page.id}.js: ${message(result.reason)}`;
+      entry.error = t`module pages/${page.id}.js did not load: ${message(result.reason)}`;
     } else {
       const mod = result.value && result.value.default;
       if (!mod || typeof mod.mount !== "function") {
-        entry.error = `в pages/${page.id}.js нет export default { mount(el, ctx) }`;
+        entry.error = t`pages/${page.id}.js has no export default { mount(el, ctx) }`;
       } else {
         entry.module = mod;
         if (typeof mod.title === "string" && mod.title) {
@@ -847,11 +849,11 @@ function bootError(err) {
   const stale = err && err.status === 403;
   box.replaceChildren(
     h("img", { class: "boot__mark", src: "/img/logo.svg", alt: "" }),
-    h("h1", { class: "page-header__title" }, stale ? "Страница устарела" : "Лаунчер не отвечает"),
+    h("h1", { class: "page-header__title" }, stale ? t("The page is out of date") : t("The launcher is not responding")),
     h("p", { class: "boot__text" }, stale
-      ? "Лаунчер был перезапущен после того, как эта страница открылась. Обновите её."
+      ? t("The launcher was restarted after this page was opened. Reload it.")
       : message(err)),
-    ui.button({ label: "Обновить", icon: "refresh", kind: "primary", onClick: () => window.location.reload() }));
+    ui.button({ label: t("Reload"), icon: "refresh", kind: "primary", onClick: () => window.location.reload() }));
 }
 
 async function boot() {
@@ -867,6 +869,13 @@ async function boot() {
     [state] = await Promise.all([api.get("/api/state"), loadPages()]);
   } catch (err) {
     bootError(err);
+    return;
+  }
+  // The language the launcher keeps (appearance.json) wins over this page's own: each launcher run serves the page
+  // from a new address, whose storage starts empty.
+  const kept = state && state.app && state.app.language;
+  if (kept && kept !== lang && setLanguage(kept)) {
+    window.location.reload();
     return;
   }
   shell.state = state;

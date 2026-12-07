@@ -57,6 +57,7 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 STORE = "config"            # <settings>/config.json
 RUNS_STORE = "config-runs"  # <settings>/config-runs.json: the last measured run of each profile
@@ -99,8 +100,8 @@ TITLE_SETS: dict = {
 # The water's planar reflection (waterReflectionResX/Y, one option here): the title's file has 512x256 (READ IN CODE,
 # scripts/play-d3d12.ps1 rtx3060-next notes), the lite set writes 256x128, rtx3060-next 1024x512.
 WATER_RES = ("256x128", "512x256", "1024x512")
-TITLE_SET_NAMES = {"performance": "Производительность", "lite": "Лёгкая", "balanced": "Баланс", "quality": "Качество",
-                   "original": "исходный файл игры", "keep": "файл игры как есть"}
+TITLE_SET_NAMES = {"performance": Msg('Performance'), "lite": Msg('Light'), "balanced": Msg('Balanced'), "quality": Msg('Quality'),
+                   "original": Msg('original game file'), "keep": Msg('game file as is')}
 # anisotropicFiltering of every named set ($titleSets of play-nvidia.ps1): "Как в наборе" passes no -Anisotropy, and a
 # chosen value equal to this is not passed either (the set writes it).
 SET_ANISOTROPY = 16
@@ -112,21 +113,17 @@ EXPERIMENTAL = (("exp_send_thread", "LEONIDA_SEND_THREAD"), ("exp_prelude_aside"
 # What each of them does, in the page's words (label, hint); the switch's own name stays in "Передаётся как".
 EXPERIMENTAL_WORDS = {
     "LEONIDA_SEND_THREAD": (
-        "Отдельный поток отправки команд",
-        "Готовые списки команд и сигналы отдаёт видеокарте свой поток, а поток, который готовит кадр, сразу берётся "
-        "за следующий."),
+        Msg('Separate command submit thread'),
+        Msg('A dedicated thread hands finished command lists and signals to the graphics card, and the thread that prepares the frame moves straight on to the next.')),
     "LEONIDA_PRELUDE_ASIDE": (
-        "Подготовка списков в отдельном потоке",
-        "Начало каждого списка команд (перенос изменённой памяти игры в её копии на видеокарте) записывает отдельный "
-        "поток, а не поток, который готовит кадр."),
+        Msg('List preparation on a separate thread'),
+        Msg("The start of each command list (copying the game's changed memory into its copy on the graphics card) is recorded by a separate thread, not by the thread that prepares the frame.")),
     "LEONIDA_BAR_POOL": (
-        "Видеопамять для загрузки мира заранее",
-        "Пока идут заставки, рантайм заранее выделяет блоки видеопамяти под окна памяти игры, и кадр, в котором "
-        "загружается мир, короче. Выделяемую память он при этом занимает раньше."),
+        Msg('Video memory for world loading in advance'),
+        Msg("While cutscenes play, the runtime allocates video memory blocks for the game's memory windows in advance, and the frame in which the world loads is shorter. It takes committable memory earlier in doing so.")),
     "LEONIDA_CAST_QUICK": (
-        "Быстрая проверка форматов текстур",
-        "При привязке таблиц текстур полная проверка конфликтов форматов идёт только там, где конфликт возможен: ответ "
-        "тот же, работы у потоков записи меньше."),
+        Msg('Fast texture format check'),
+        Msg('When texture tables are bound, the full format conflict check runs only where a conflict is possible: the answer is the same, the recording threads do less work.')),
 }
 
 # The names a module's function of LEONIDA_* values for -MoreText may have (controls: mouse, prompts, key remapping).
@@ -136,27 +133,27 @@ MORE_NAME = re.compile(r"LEONIDA_[A-Z0-9_]{1,64}")
 # ---------------------------------------------------------------- the schema
 
 GROUPS = [
-    {"id": "screen", "title": "Экран", "icon": "monitor",
-     "description": "Профиль консоли задаёт разрешение вывода; окно или весь монитор."},
-    {"id": "scaling", "title": "Масштабирование и сглаживание", "icon": "layers",
-     "description": "Кто доводит картинку игры до разрешения вывода и чем она сглажена."},
-    {"id": "quality", "title": "Качество игры", "icon": "image",
-     "description": "Собственный файл настроек игры: скрипт записывает его перед каждым запуском."},
-    {"id": "lighting", "title": "Освещение", "icon": "sun",
-     "description": "Без трассировки лучей рантайм сам оценивает отражённый свет: здесь его пределы."},
-    {"id": "rt", "title": "Трассировка лучей", "icon": "sparkles",
-     "description": "Собственная трассировка лучей игры. Очень тяжело для этого порта."},
-    {"id": "frames", "title": "Кадры", "icon": "gauge",
-     "description": "Ограничение и подача кадров. FPS всегда считается по кадрам, которые нарисовала игра."},
-    {"id": "experimental", "title": "Экспериментальные ускорения", "icon": "bolt",
-     "description": "Переключатели рантайма, которые сейчас измеряются. Все выключены по умолчанию."},
-    {"id": "unavailable", "title": "Недоступно в этой сборке", "icon": "lock",
-     "description": "Чего у рантайма нет или что не работает на этом ПК, и почему."},
-    {"id": "diag", "title": "Диагностика", "icon": "terminal",
-     "description": "Не входят в профили: журнал, снимки, замеры и проверки перед стартом."},
+    {"id": "screen", "title": Msg('Display'), "icon": "monitor",
+     "description": Msg('The console profile sets the output resolution; window or full monitor.')},
+    {"id": "scaling", "title": Msg('Scaling and anti-aliasing'), "icon": "layers",
+     "description": Msg("What brings the game's picture to the output resolution and how it is anti-aliased.")},
+    {"id": "quality", "title": Msg('Game quality'), "icon": "image",
+     "description": Msg("The game's own settings file: the script writes it before every launch.")},
+    {"id": "lighting", "title": Msg('Lighting'), "icon": "sun",
+     "description": Msg('Without ray tracing the runtime estimates reflected light itself: here are its limits.')},
+    {"id": "rt", "title": Msg('Ray tracing'), "icon": "sparkles",
+     "description": Msg("The game's own ray tracing. Very heavy for this port.")},
+    {"id": "frames", "title": Msg('Frames', 1), "icon": "gauge",
+     "description": Msg('Frame limiting and pacing. FPS is always counted from the frames the game drew.')},
+    {"id": "experimental", "title": Msg('Experimental speedups'), "icon": "bolt",
+     "description": Msg('Runtime switches that are being measured now. All are off by default.')},
+    {"id": "unavailable", "title": Msg('Not available in this build'), "icon": "lock",
+     "description": Msg('What the runtime does not have or what does not work on this PC, and why.')},
+    {"id": "diag", "title": Msg('Diagnostics'), "icon": "terminal",
+     "description": Msg('Not part of profiles: log, snapshots, measurements and pre-start checks.')},
 ]
 
-_EXPERIMENTAL_HINT = "Ускорение рантайма, которое сейчас измеряется. Выключено по умолчанию; включайте по одному."
+_EXPERIMENTAL_HINT = Msg('A runtime speedup that is being measured now. Off by default; turn them on one at a time.')
 
 
 def _num_text(value, comma: bool = False) -> str:
@@ -167,8 +164,10 @@ def _num_text(value, comma: bool = False) -> str:
         text = str(int(value))
     else:
         text = f"{value:.4f}".rstrip("0").rstrip(".")
-    if comma:
-        text = text.replace(".", ",").replace("-", "−")
+    if comma:   # a number shown on the page: a minus sign, and the decimal comma in Russian
+        text = text.replace("-", "−")
+        if common.language() == "ru":
+            text = text.replace(".", ",")
     return text
 
 
@@ -187,202 +186,184 @@ def _opt(id, group, label, hint, kind, default=None, applies="", values=None, lo
 
 def _set_values(numbers: list) -> list:
     """The values of a title key: "set" (what the chosen set writes) and the numbers."""
-    return [("set", "Как в наборе")] + [(n, _num_text(n, comma=True)) for n in numbers]
+    return [("set", Msg('As in the set'))] + [(n, _num_text(n, comma=True)) for n in numbers]
 
 
-_ONOFF = [("set", "Как в наборе"), (True, "Вкл."), (False, "Выкл.")]
-_NOT_MEASURED = " Стоимость на этом ПК ещё не измерена."
+_ONOFF = [("set", Msg('As in the set')), (True, Msg('On')), (False, Msg('Off'))]
+_NOT_MEASURED = Msg(' Its cost on this PC has not been measured yet.')
 
 OPTIONS: list = [
     # ---- screen
-    _opt("console", "screen", "Профиль консоли",
-         "Series S: игра рисует 1280×720, вывод 1920×1080, нужно около 27 ГБ свободной выделяемой памяти (ОЗУ плюс "
-         "файл подкачки, в Windows — commit). Series X: вывод 2560×1440 и намного тяжелее — около 34 ГБ.",
+    _opt("console", "screen", Msg('Console profile'),
+         Msg('Series S: the game draws 1280×720, output 1920×1080, needs about 27 GB of free committable memory (RAM plus page file, commit in Windows). Series X: output 2560×1440 and much heavier — about 34 GB.'),
          "choice", "series-s", "-SeriesS | -SeriesX", [("series-s", "Series S"), ("series-x", "Series X")],
          control="segmented"),
-    _opt("output_resolution", "screen", "Разрешение вывода",
-         "Его задаёт профиль консоли: списка разрешений у рантайма нет.", "info", applies="профиль консоли"),
-    _opt("fullscreen", "screen", "Во весь экран",
-         "Окно без рамки поверх всего монитора (Alt+Enter переключает в игре). Рантайм рисует в разрешении монитора "
-         "и сам масштабирует картинку бикубическим фильтром, интерфейс — со своей плоскости 4K.",
+    _opt("output_resolution", "screen", Msg('Output resolution'),
+         Msg('It is set by the console profile: the runtime has no resolution list.'), "info", applies=Msg('console profile')),
+    _opt("fullscreen", "screen", Msg('Fullscreen'),
+         Msg("A borderless window over the whole monitor (Alt+Enter toggles in game). The runtime draws at the monitor's resolution and scales the picture itself with a bicubic filter, the interface from its own 4K plane."),
          "toggle", True, "-Fullscreen"),
-    _opt("present_scale", "screen", "Заполнение экрана",
-         "«С полосами» сохраняет 16:9 и добавляет чёрные поля, если окно другой формы; «Растянуть» заполняет всё.",
-         "choice", "fit", "-PresentScale fit | stretch", [("fit", "С полосами 16:9"), ("stretch", "Растянуть")],
+    _opt("present_scale", "screen", Msg('Screen fill'),
+         Msg('"Letterbox" keeps 16:9 and adds black bars if the window has another shape; "Stretch" fills everything.'),
+         "choice", "fit", "-PresentScale fit | stretch", [("fit", Msg('Letterbox 16:9')), ("stretch", Msg('Stretch'))],
          control="segmented"),
     # ---- scaling and anti-aliasing
-    _opt("upscaler", "scaling", "Масштабирование",
-         "DLSS — единственное сглаживание: игра рисует кадр со смещением и оставляет сглаживание апскейлеру. Без "
-         "DLSS картинка просто растягивается: ступенчатые края, точечные волосы.",
-         "choice", "dlss", "-Dlss <режим> | -NoDlss",
-         [("dlss", "DLSS"), ("stretch", "Без сглаживания (растяжение)"), ("title", "Апскейлер игры")],
+    _opt("upscaler", "scaling", Msg('Scaling'),
+         Msg('DLSS is the only anti-aliasing: the game draws the frame with jitter and leaves anti-aliasing to the upscaler. Without DLSS the picture is simply stretched: jagged edges, dotted hair.'),
+         "choice", "dlss", Msg('-Dlss <mode> | -NoDlss'),
+         [("dlss", "DLSS"), ("stretch", Msg('No anti-aliasing (stretch)')), ("title", Msg('Game upscaler'))],
          control="segmented"),
-    _opt("dlss_mode", "scaling", "Режим DLSS",
-         "На Series S только «Качество»: игра рисует ровно 1280×720. «Баланс» и «Производительность» — только с "
-         "Series X.",
+    _opt("dlss_mode", "scaling", Msg('DLSS mode'),
+         Msg('On Series S only "Quality": the game draws exactly 1280×720. "Balanced" and "Performance" only with Series X.'),
          "choice", "quality", "-Dlss quality | balanced | performance",
-         [("quality", "Качество"), ("balanced", "Баланс"), ("performance", "Производительность")],
+         [("quality", Msg('Quality')), ("balanced", Msg('Balanced')), ("performance", Msg('Performance'))],
          control="segmented"),
-    _opt("render_resolution", "scaling", "Разрешение рендера", "Сколько точек рисует игра до масштабирования.",
-         "info", applies="профиль консоли и режим DLSS"),
-    _opt("render_scale", "scaling", "Масштаб рендера",
-         "Доля строк вывода, которую рисует игра. На Series S всегда 0,667; на Series X следует режиму DLSS.",
-         "info", applies="профиль консоли и режим DLSS"),
-    _opt("antialiasing", "scaling", "Сглаживание",
-         "Следует за масштабированием: отдельной настройки нет.", "info", applies="масштабирование"),
-    _opt("dynamic_resolution", "scaling", "Динамическое разрешение",
-         "Series X с апскейлером игры: она рисует от 1080 до 1440 строк в зависимости от времени кадра. Выключено — "
-         "всегда 1440 строк.",
+    _opt("render_resolution", "scaling", Msg('Render resolution'), Msg('How many pixels the game draws before scaling.'),
+         "info", applies=Msg('console profile and DLSS mode')),
+    _opt("render_scale", "scaling", Msg('Render scale'),
+         Msg('The share of output lines the game draws. On Series S always 0.667; on Series X it follows the DLSS mode.'),
+         "info", applies=Msg('console profile and DLSS mode')),
+    _opt("antialiasing", "scaling", Msg('Anti-aliasing'),
+         Msg('Follows scaling: there is no separate setting.'), "info", applies=Msg('scaling')),
+    _opt("dynamic_resolution", "scaling", Msg('Dynamic resolution'),
+         Msg("Series X with the game's upscaler: it draws 1080 to 1440 lines depending on frame time. Off — always 1440 lines."),
          "toggle", True, "-Lowest 1080 | -Resolution 1440"),
-    _opt("sharpen", "scaling", "Резкость",
-         "Контрастная резкость в компоновщике рантайма. 0,4 подходит DLSS, 0,2 — растяжению, 0 выключает.",
+    _opt("sharpen", "scaling", Msg('Sharpness'),
+         Msg("Contrast sharpening in the runtime's compositor. 0.4 suits DLSS, 0.2 suits stretching, 0 turns it off."),
          "slider", 0.4, "-Sharpen", lo=0.0, hi=1.0, step=0.05),
     # ---- the title's own graphics
-    _opt("title_graphics", "quality", "Набор настроек игры",
-         "Скрипт записывает набор в settings.xml игры перед запуском (первый файл остаётся как settings.xml.original). "
-         "Время кадра здесь следует за числом отрисовок, поэтому лёгкие наборы — главный рычаг.",
+    _opt("title_graphics", "quality", Msg('Game settings set'),
+         Msg("The script writes the set into the game's settings.xml before launch (the first file stays as settings.xml.original). Frame time here follows the number of draws, so light sets are the main lever."),
          "choice", "balanced", "-TitleGraphics",
-         [("performance", "Производительность", "Короче дальность, меньше травы, без затенения в углах"),
-          ("lite", "Лёгкая", "Дальности «Баланса» без части теней, затенения и отражений воды"),
-          ("balanced", "Баланс", "Затенение в углах, тени частиц, дальность 0,8"),
-          ("quality", "Качество", "Дальности и затенение как на консоли"),
-          ("original", "Исходный файл игры",
-           "Вернуть первый файл настроек; поверх пишутся только ключи, выбранные ниже не «Как в наборе»"),
-          ("keep", "Не трогать файл",
-           "Оставить файл игры как есть; пишутся только ключи, выбранные ниже не «Как в наборе»")],
+         [("performance", Msg('Performance'), Msg('Shorter draw distance, less grass, no ambient occlusion')),
+          ("lite", Msg('Light'), Msg('"Balanced" draw distances without some shadows, ambient occlusion and water reflections')),
+          ("balanced", Msg('Balanced'), Msg('Ambient occlusion, particle shadows, draw distance 0.8')),
+          ("quality", Msg('Quality'), Msg('Draw distances and ambient occlusion as on the console')),
+          ("original", Msg('Original game file'),
+           Msg('Restore the first settings file; only the switches chosen below other than "As in the set" are written on top')),
+          ("keep", Msg('Do not touch the file'),
+           Msg('Leave the game file as is; only the switches chosen below other than "As in the set" are written'))],
          control="select"),
-    _opt("anisotropy", "quality", "Анизотропная фильтрация",
-         "Чёткость текстур под углом (anisotropicFiltering в файле настроек игры). «Как в наборе»: каждый набор пишет "
-         "16×, а «Исходный файл» и «Не трогать файл» оставляют значение файла. 0 записывает в файл ноль: скрипт "
-         "запуска называет это собственной фильтрацией игры.",
-         "choice", "set", "-Anisotropy (только когда значение отличается от набора)",
-         [("set", "Как в наборе"), (0, "0"), (2, "2×"), (4, "4×"), (8, "8×"), (16, "16×")],
+    _opt("anisotropy", "quality", Msg('Anisotropic filtering'),
+         Msg('Texture sharpness at an angle (anisotropicFiltering in the game\'s settings file). "As in the set": every set writes 16×, while "Original file" and "Do not touch the file" keep the file\'s value. 0 writes zero to the file: the launch script calls this the game\'s own filtering.'),
+         "choice", "set", Msg('-Anisotropy (only when the value differs from the set)'),
+         [("set", Msg('As in the set')), (0, "0"), (2, "2×"), (4, "4×"), (8, "8×"), (16, "16×")],
          control="select"),
-    _opt("lod_scale", "quality", "Дальность прорисовки",
-         "lodScale, от 0,3 до 1,0. Меньше — меньше отрисовок на кадр." + _NOT_MEASURED,
+    _opt("lod_scale", "quality", Msg('Draw distance'),
+         Msg('lodScale, from 0.3 to 1.0. Lower means fewer draws per frame.') + _NOT_MEASURED,
          "choice", "set", "-TitleSet lodScale", _set_values([0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]),
          title_key="lodScale", experimental=True, control="select"),
-    _opt("grass_lod", "quality", "Трава", "grassLod, от 0 до 1: дальность и густота травы." + _NOT_MEASURED,
+    _opt("grass_lod", "quality", Msg('Grass'), Msg('grassLod, from 0 to 1: grass distance and density.') + _NOT_MEASURED,
          "choice", "set", "-TitleSet grassLod", _set_values([0.0, 0.2, 0.3, 0.4, 0.6, 0.8, 1.0]),
          title_key="grassLod", experimental=True, control="select"),
-    _opt("ssro_samples", "quality", "Затенение в углах",
-         "ssroSampleCount: экранное затенение в углах и щелях, 0 — выключено." + _NOT_MEASURED,
-         "choice", "set", "-TitleSet ssroSampleCount", [("set", "Как в наборе"), (0, "Выкл."), (1, "1"), (2, "2")],
+    _opt("ssro_samples", "quality", Msg('Ambient occlusion'),
+         Msg('ssroSampleCount: screen-space shading in corners and gaps, 0 is off.') + _NOT_MEASURED,
+         "choice", "set", "-TitleSet ssroSampleCount", [("set", Msg('As in the set')), (0, Msg('Off')), (1, "1"), (2, "2")],
          title_key="ssroSampleCount", experimental=True, control="select"),
-    _opt("particle_shadows", "quality", "Тени от частиц", "shadowParticleShadows: тени дыма, пыли и искр." +
+    _opt("particle_shadows", "quality", Msg('Particle shadows'), Msg('shadowParticleShadows: shadows of smoke, dust and sparks.') +
          _NOT_MEASURED, "choice", "set", "-TitleSet shadowParticleShadows", _ONOFF,
          title_key="shadowParticleShadows", experimental=True, control="select"),
-    _opt("long_shadows", "quality", "Длинные тени", "shadowLongShadows: дальние тени от низкого солнца." +
+    _opt("long_shadows", "quality", Msg('Long shadows'), Msg('shadowLongShadows: distant shadows from a low sun.') +
          _NOT_MEASURED, "choice", "set", "-TitleSet shadowLongShadows", _ONOFF,
          title_key="shadowLongShadows", experimental=True, control="select"),
-    _opt("water_ssr", "quality", "Отражения на воде", "waterReflectionSSR: экранные отражения на воде." +
+    _opt("water_ssr", "quality", Msg('Water reflections'), Msg('waterReflectionSSR: screen-space reflections on water.') +
          _NOT_MEASURED, "choice", "set", "-TitleSet waterReflectionSSR", _ONOFF,
          title_key="waterReflectionSSR", experimental=True, control="select"),
-    _opt("mip_bias", "quality", "Смещение mip",
-         "manualMipBias, от −1 до 0,5: меньше — текстуры резче, но мерцают; больше — мягче. Не измерено.",
+    _opt("mip_bias", "quality", Msg('Mip bias'),
+         Msg('manualMipBias, from −1 to 0.5: lower means sharper textures that shimmer; higher means softer. Not measured.'),
          "choice", "set", "-TitleSet manualMipBias", _set_values([-1.0, -0.5, -0.25, 0.0, 0.25, 0.5]),
          title_key="manualMipBias", experimental=True, control="select"),
-    _opt("water_reflection", "quality", "Разрешение отражения на воде",
-         "waterReflectionResX/Y: плоское отражение воды. Лодки, причалы и берег в воде резче; растут пиксели этого "
-         "прохода, а не число отрисовок. В файле игры 512×256, набор «Лёгкая» пишет 256×128." + _NOT_MEASURED,
+    _opt("water_reflection", "quality", Msg('Water reflection resolution'),
+         Msg('waterReflectionResX/Y: the water\'s planar reflection. Boats, piers and the shore in the water get sharper; the pixels of this pass grow, not the number of draws. The game file has 512×256, the "Light" set writes 256×128.') + _NOT_MEASURED,
          "choice", "set", "-TitleSet waterReflectionResX;waterReflectionResY",
-         [("set", "Как в наборе"), ("256x128", "256×128"), ("512x256", "512×256"), ("1024x512", "1024×512")],
+         [("set", Msg('As in the set')), ("256x128", "256×128"), ("512x256", "512×256"), ("1024x512", "1024×512")],
          experimental=True, control="select"),
-    _opt("sampler_min_aniso", "quality", "Анизотропия сэмплеров рантайма",
-         "Трилинейные сэмплеры игры рантайм делает анизотропными (дороги, земля и стены под углом чётче); точечные, "
-         "сравнения и экранные проходы не трогает. Это не замена «Анизотропной фильтрации» игры: та просит, а "
-         "сэмплер, описанный игрой как трилинейный, остаётся трилинейным (sampler.rs)." + _NOT_MEASURED,
+    _opt("sampler_min_aniso", "quality", Msg('Runtime sampler anisotropy'),
+         Msg('The runtime makes the game\'s trilinear samplers anisotropic (roads, ground and walls at an angle are sharper); it leaves point, comparison and screen passes alone. This does not replace the game\'s "Anisotropic filtering": that one asks, while a sampler the game describes as trilinear stays trilinear (sampler.rs).') + _NOT_MEASURED,
          "choice", 0, "-MoreText LEONIDA_SAMPLER_MIN_ANISO",
-         [(0, "Как просит игра"), (4, "4×"), (8, "8×"), (16, "16×")],
+         [(0, Msg('As the game asks')), (4, "4×"), (8, "8×"), (16, "16×")],
          env="LEONIDA_SAMPLER_MIN_ANISO", runtime_default=0, experimental=True, control="select"),
-    _opt("shadow_bilinear", "quality", "Сглаженные края теней",
-         "Точечные сэмплеры сравнения в тенях рантайм делает билинейными: ступеньки по краю тени мягче (sampler.rs)."
+    _opt("shadow_bilinear", "quality", Msg('Smoothed shadow edges'),
+         Msg("The runtime makes the point comparison samplers in shadows bilinear: the steps along a shadow's edge are softer (sampler.rs).")
          + _NOT_MEASURED, "toggle", False, "-MoreText LEONIDA_SHADOW_BILINEAR=1", env="LEONIDA_SHADOW_BILINEAR",
          runtime_default=False, experimental=True),
-    _opt("vehicle_hd", "quality", "Машины в высокой детализации",
-         "vehicleHDCount, от 0 до 2: сколько машин рядом рисуются подробно." + _NOT_MEASURED,
-         "choice", "set", "-TitleSet vehicleHDCount", [("set", "Как в наборе"), (0, "0"), (1, "1"), (2, "2")],
+    _opt("vehicle_hd", "quality", Msg('High-detail vehicles'),
+         Msg('vehicleHDCount, from 0 to 2: how many nearby vehicles are drawn in detail.') + _NOT_MEASURED,
+         "choice", "set", "-TitleSet vehicleHDCount", [("set", Msg('As in the set')), (0, "0"), (1, "1"), (2, "2")],
          title_key="vehicleHDCount", experimental=True, control="select"),
-    _opt("motion_blur", "quality", "Размытие в движении",
-         "Собственное размытие игры. При нынешней частоте кадров его мазки вдвое длиннее, чем на 30, и рвутся "
-         "блоками на поворотах камеры.",
-         "toggle", False, "-MotionBlur и motionBlur=true в файле игры"),
+    _opt("motion_blur", "quality", Msg('Motion blur'),
+         Msg("The game's own blur. At the current frame rate its streaks are twice as long as at 30, and break into blocks when the camera turns."),
+         "toggle", False, Msg('-MotionBlur and motionBlur=true in the game file')),
     # ---- the lighting stand-in (ray tracing off)
-    _opt("ambient", "lighting", "Сила рассеянного света",
-         "Доля оценки отражённого света, которую рантайм добавляет к картинке. По умолчанию 0,8.",
+    _opt("ambient", "lighting", Msg('Ambient light strength'),
+         Msg('The share of the reflected light estimate the runtime adds to the picture. Default 0.8.'),
          "slider", 0.8, "-MoreText LEONIDA_AMBIENT", lo=0.5, hi=1.2, step=0.05,
          env="LEONIDA_AMBIENT", runtime_default=0.8),
-    _opt("ambient_floor", "lighting", "Подсветка тёмных помещений",
-         "Наименьший рассеянный свет: тёплая подсветка, затенённая в углах. 0 — выключена (по умолчанию).",
+    _opt("ambient_floor", "lighting", Msg('Dark room fill light'),
+         Msg('The lowest ambient light: a warm fill, shaded in corners. 0 is off (default).'),
          "slider", 0.0, "-MoreText LEONIDA_AMBIENT_FLOOR", lo=0.0, hi=0.6, step=0.05,
          env="LEONIDA_AMBIENT_FLOOR", runtime_default=0.0),
-    _opt("ambient_air", "lighting", "Предел свечения дымки",
-         "Во сколько раз дымка и туман могут быть ярче света вокруг. По умолчанию 1,5.",
+    _opt("ambient_air", "lighting", Msg('Haze glow limit'),
+         Msg('How many times brighter than the surrounding light haze and fog may be. Default 1.5.'),
          "slider", 1.5, "-MoreText LEONIDA_AMBIENT_AIR", lo=1.0, hi=3.0, step=0.1,
          env="LEONIDA_AMBIENT_AIR", runtime_default=1.5),
-    _opt("reflect_most", "lighting", "Предел яркости отражений",
-         "Без лучей глянец отражает небо: этот предел возвращает дереву и глазам их цвет. По умолчанию 0,5.",
+    _opt("reflect_most", "lighting", Msg('Reflection brightness limit'),
+         Msg('Without rays gloss reflects the sky: this limit gives wood and eyes their color back. Default 0.5.'),
          "slider", 0.5, "-MoreText LEONIDA_REFLECT_MOST", lo=0.3, hi=1.0, step=0.05,
          env="LEONIDA_REFLECT_MOST", runtime_default=0.5),
     # ---- ray tracing
-    _opt("ray_tracing", "rt", "Трассировка лучей",
-         "Собственная трассировка лучей игры. На RTX 4060 Ti с ней было от 3 до 7 кадров/с, до 4 ГБ видеопамяти "
-         "дополнительно и несколько минут первой сборки шейдеров. Без неё рантайм сам оценивает отражённый свет.",
+    _opt("ray_tracing", "rt", Msg('Ray tracing'),
+         Msg("The game's own ray tracing. On an RTX 4060 Ti it gave 3 to 7 fps, up to 4 GB of extra video memory and several minutes of first shader build. Without it the runtime estimates reflected light itself."),
          "toggle", False, "-RayTracing", danger=True),
     # ---- frames
-    _opt("fps_cap", "frames", "Ограничение кадров",
-         "Игра показывает не больше выбранного числа кадров в секунду. 30 — цель, 20 — самая ровная подача на этом "
-         "ПК. Медленный кадр ограничение не ускоряет.",
+    _opt("fps_cap", "frames", Msg('Frame limit'),
+         Msg('The game shows no more than the chosen number of frames per second. 30 is the target, 20 the most even pacing on this PC. A limit does not speed up a slow frame.'),
          "choice", 30, "-FpsCap",
-         [(0, "Нет"), (20, "20"), (24, "24"), (25, "25"), (30, "30"), (40, "40"), (60, "60")], control="segmented"),
-    _opt("cutscene_cap", "frames", "Ограничение кадров в роликах",
-         "Свой предел, пока игра показывает ролик: рантайм узнаёт ролик по чёрным полосам кадра (letterbox.rs) и "
-         "держит этот темп до их конца (frame.rs). «Как в игре» — тот же предел, что выше. Play-VIctory.cmd "
-         "владельца ставит 25.",
+         [(0, Msg('None')), (20, "20"), (24, "24"), (25, "25"), (30, "30"), (40, "40"), (60, "60")], control="segmented"),
+    _opt("cutscene_cap", "frames", Msg('Cutscene frame limit'),
+         Msg('A separate limit while the game plays a cutscene: the runtime recognizes a cutscene by the frame\'s black bars (letterbox.rs) and keeps this pace until they end (frame.rs). "As in the game" is the same limit as above. The owner\'s Play-VIctory.cmd sets 25.'),
          "choice", 0, "-MoreText LEONIDA_FPS_CAP_CUTSCENE",
-         [(0, "Как в игре"), (20, "20"), (24, "24"), (25, "25"), (30, "30")], control="segmented",
+         [(0, Msg('As in the game')), (20, "20"), (24, "24"), (25, "25"), (30, "30")], control="segmented",
          env="LEONIDA_FPS_CAP_CUTSCENE", runtime_default=0),
-    _opt("vsync", "frames", "Синхронизация с экраном",
-         "Рантайм показывает кадр на следующем обновлении экрана; отдельной настройки VSync нет.", "info",
+    _opt("vsync", "frames", Msg('Display sync'),
+         Msg('The runtime presents a frame on the next screen refresh; there is no separate VSync setting.'), "info",
          applies="LEONIDA_TEARING"),
-    _opt("tearing", "frames", "Показывать кадр сразу (tearing)",
-         "Кадр выводится, не дожидаясь обновления экрана: для мониторов с G-SYNC или FreeSync. На обычном экране "
-         "будут разрывы.",
+    _opt("tearing", "frames", Msg('Present the frame at once (tearing)'),
+         Msg('The frame is presented without waiting for the screen refresh: for G-SYNC or FreeSync monitors. On an ordinary screen there will be tearing.'),
          "toggle", False, "-MoreText LEONIDA_TEARING=1", env="LEONIDA_TEARING", experimental=True),
-    _opt("dlss_fg", "frames", "Генерация кадров DLSS",
-         "Достраивает промежуточные кадры. Они не считаются FPS игры: лаунчер всегда показывает нарисованные кадры.",
+    _opt("dlss_fg", "frames", Msg('DLSS frame generation', 1),
+         Msg('Builds intermediate frames. They do not count as game FPS: the launcher always shows the drawn frames.'),
          "toggle", False, "-FrameGen 2", feature=True),
-    _opt("fsr_fg", "frames", "Генерация кадров FSR 3",
-         "Генерация кадров AMD для карт без генерации DLSS. Сгенерированные кадры не считаются FPS игры.",
+    _opt("fsr_fg", "frames", Msg('FSR 3 frame generation', 1),
+         Msg('AMD frame generation for cards without DLSS frame generation. Generated frames do not count as game FPS.'),
          "toggle", False, "-FsrFrameGen", feature=True),
     # ---- what the runtime does not have (always unavailable)
     _opt("hdr", "unavailable", "HDR", "", "unavailable", applies="—", feature=True,
-         reason="рантайм выводит только SDR"),
-    _opt("fsr", "unavailable", "FSR (апскейлер игры)", "", "unavailable", applies="—", feature=True,
-         reason="переведённые шейдеры FidelityFX игры занимают около 150 мс на кадр на ПК-видеокарте"),
-    _opt("exclusive_fullscreen", "unavailable", "Исключительный полноэкранный режим", "", "unavailable",
-         applies="—", feature=True, reason="есть только окно без рамки во весь экран («Во весь экран»)"),
-    _opt("resolution_list", "unavailable", "Выбор разрешения", "", "unavailable", applies="—", feature=True,
-         reason="разрешение вывода задаёт профиль консоли: Series S — 1920×1080, Series X — 2560×1440"),
+         reason=Msg('the runtime outputs SDR only')),
+    _opt("fsr", "unavailable", Msg('FSR (game upscaler)'), "", "unavailable", applies="—", feature=True,
+         reason=Msg("the game's translated FidelityFX shaders take about 150 ms per frame on a PC graphics card")),
+    _opt("exclusive_fullscreen", "unavailable", Msg('Exclusive fullscreen'), "", "unavailable",
+         applies="—", feature=True, reason=Msg('there is only a borderless full-screen window ("Fullscreen")')),
+    _opt("resolution_list", "unavailable", Msg('Resolution choice'), "", "unavailable", applies="—", feature=True,
+         reason=Msg('the output resolution is set by the console profile: Series S — 1920×1080, Series X — 2560×1440')),
     # ---- diagnostics (not part of a profile)
-    _opt("full_log", "diag", "Полный журнал",
-         "Весь журнал рантайма вместо короткого: мегабайты текста, которые пишут потоки отрисовки.",
-         "toggle", False, "-Log вместо -QuietLog", profile=False),
-    _opt("capture", "diag", "Снимок кадра по F9",
-         "F9 в игре сохраняет кадр и все нарисованные им картинки в %LOCALAPPDATA%\\Leonida\\captures.",
+    _opt("full_log", "diag", Msg('Full log'),
+         Msg('The whole runtime log instead of the short one: megabytes of text written by the render threads.'),
+         "toggle", False, Msg('-Log instead of -QuietLog'), profile=False),
+    _opt("capture", "diag", Msg('Frame snapshot on F9'),
+         Msg('F9 in game saves the frame and all the pictures it drew to %LOCALAPPDATA%\\Leonida\\captures.'),
          "toggle", False, "-Capture", profile=False),
-    _opt("measure", "diag", "Замер ПК во время игры",
-         "Примерно раз в две секунды пишет загрузку ядер, видеокарты, памяти и диска в папку рядом с журналом.",
+    _opt("measure", "diag", Msg('PC measurement during play'),
+         Msg('About every two seconds writes core, graphics card, memory and drive load to a folder next to the log.'),
          "toggle", False, "-Measure", profile=False),
-    _opt("precompile", "diag", "Подготовка шейдеров перед стартом",
-         "Все шейдеры переводятся заранее, чтобы мир не появлялся недорисованным: минуты в первый раз, секунды потом.",
-         "toggle", True, "без -NoPrecompile", profile=False),
-    _opt("skip_memory_check", "diag", "Пропустить проверку памяти",
-         "Запускать, даже если проверка находит мало выделяемой памяти, ОЗУ или видеопамяти. Два запуска без памяти "
-         "закончились ошибкой в компиляторе шейдеров NVIDIA.",
+    _opt("precompile", "diag", Msg('Shader preparation before start'),
+         Msg('All shaders are translated in advance so that the world does not appear half-drawn: minutes the first time, seconds after.'),
+         "toggle", True, Msg('without -NoPrecompile'), profile=False),
+    _opt("skip_memory_check", "diag", Msg('Skip the memory check'),
+         Msg('Launch even if the check finds little committable memory, RAM or video memory. Two launches without memory ended with an error in the NVIDIA shader compiler.'),
          "toggle", False, "-SkipMemoryCheck", profile=False),
-    _opt("build_play", "diag", "Сборка play",
-         "Тот же код, оптимизированный между модулями (thin LTO), из d3d12\\target\\play.",
+    _opt("build_play", "diag", Msg('play build'),
+         Msg('The same code, optimized across modules (thin LTO), from d3d12\\target\\play.'),
          "toggle", False, "-Build play", profile=False),
 ]
 for _id, _name in EXPERIMENTAL:
@@ -401,52 +382,44 @@ ENV_OPTIONS = ("sampler_min_aniso", "shadow_bilinear", "cutscene_cap")
 # ---------------------------------------------------------------- the profiles
 
 PROFILES: list = [
-    {"id": "performance", "name": "Производительность",
-     "description": "Самые короткие дальности прорисовки и меньше всего травы из наборов игры. На этот рычаг указывают "
-                    "замеры: время видеокарты следует за числом отрисовок. С «Лёгкой графикой» его ещё не сравнивали.",
+    {"id": "performance", "name": Msg('Performance'),
+     "description": Msg('The shortest draw distances and the least grass of the game\'s sets. Measurements point to this lever: GPU time follows the number of draws. It has not been compared with "Light graphics" yet.'),
      "sets": {"title_graphics": "performance"},
      "reference": {"date": "2026-12-01",
-                   "text": "Справочно: замер 01.12.2026 на RTX 3060 12 ГБ и Ryzen 7 5700X, во весь экран 2560×1440 — "
-                           "устойчивая часть сцены: 21,4 кадра/с в среднем, медиана кадра 43 мс; 1 % худших кадров "
-                           "всей сцены — 7,5 кадра/с."}},
-    {"id": "lite", "name": "Лёгкая графика",
-     "description": "Дальности «Баланса», но без части теней, затенения в углах и экранных отражений воды.",
+                   "text": Msg('For reference: measured 01.12.2026 on an RTX 3060 12 GB and a Ryzen 7 5700X, fullscreen 2560×1440 — the steady part of the scene: 21.4 fps on average, median frame 43 ms; 1 % worst frames of the whole scene — 7.5 fps.')}},
+    {"id": "lite", "name": Msg('Light graphics'),
+     "description": Msg('"Balanced" draw distances, but without some shadows, ambient occlusion and screen-space water reflections.'),
      "sets": {"title_graphics": "lite"}},
-    {"id": "balanced", "name": "Баланс",
-     "description": "Средний набор игры: затенение в углах, тени частиц, дальность прорисовки 0,8.",
+    {"id": "balanced", "name": Msg('Balanced'),
+     "description": Msg("The game's medium set: ambient occlusion, particle shadows, draw distance 0.8."),
      "sets": {"title_graphics": "balanced"}},
-    {"id": "quality", "name": "Качество",
-     "description": "Дальности и затенение как на консоли. Самый тяжёлый набор.",
+    {"id": "quality", "name": Msg('Quality'),
+     "description": Msg('Draw distances and ambient occlusion as on the console. The heaviest set.'),
      "sets": {"title_graphics": "quality"}},
-    {"id": "ultra", "name": "Ультра",
-     "description": "Набор игры «Качество» и то, что рантайм добавляет к чёткости: анизотропия сэмплеров 16×, "
-                    "сглаженные края теней, отражение воды 1024×512, смещение mip −0,5. Самый тяжёлый профиль; его "
-                    "цена на этом ПК не измерена.",
+    {"id": "ultra", "name": Msg('Ultra'),
+     "description": Msg('The game\'s "Quality" set plus what the runtime adds to sharpness: 16× sampler anisotropy, smoothed shadow edges, 1024×512 water reflection, mip bias −0.5. The heaviest profile; its cost on this PC is not measured.'),
      "sets": {"title_graphics": "quality", "sampler_min_aniso": 16, "shadow_bilinear": True,
               "water_reflection": "1024x512", "mip_bias": -0.5}},
     {"id": "rtx3060", "name": "RTX 3060 12 GB",
-     "description": "Как -Preset rtx3060-12gb скриптов запуска (набор «Баланс», DLSS «Качество», резкость 0,4, до 30 "
-                    "кадров/с), плюс во весь экран. Ограничение — 30, 20 для самой ровной подачи или без него.",
+     "description": Msg('Like -Preset rtx3060-12gb of the launch scripts ("Balanced" set, DLSS "Quality", sharpness 0.4, up to 30 fps), plus fullscreen. Limit 30, 20 for the most even pacing, or none.'),
      "sets": {"title_graphics": "balanced", "fullscreen": True, "present_scale": "fit"},
      "card": "RTX 3060", "card_vram_gb": 11, "variants": {"fps_cap": [20, 30, 0]}},
-    {"id": "rtx3060-next", "name": "RTX-оптимизированный (rtx3060-next)",
-     "description": "Ровно то, что запускает Play-VIctory.cmd: -Preset rtx3060-next, 40 кадров/с в игре и 25 в "
-                    "роликах, во весь экран с полосами, сборка play. Пресет сам задаёт Series S, DLSS «Качество», "
-                    "набор «Баланс», резкость 0,4 и кандидатов для RTX 3060 12 ГБ (список читается из скрипта).",
+    {"id": "rtx3060-next", "name": Msg('RTX-optimized (rtx3060-next)'),
+     "description": Msg('Exactly what Play-VIctory.cmd launches: -Preset rtx3060-next, 40 fps in game and 25 in cutscenes, fullscreen letterboxed, the play build. The preset itself sets Series S, DLSS "Quality", the "Balanced" set, sharpness 0.4 and the candidates for an RTX 3060 12 GB (the list is read from the script).'),
      "preset": "rtx3060-next", "build": "play",
      "sets": {"title_graphics": "balanced", "fps_cap": 40, "cutscene_cap": 25, "fullscreen": True,
               "present_scale": "fit", "ambient_floor": 0.3, "mip_bias": -0.5, "water_reflection": "1024x512",
               "sampler_min_aniso": 16, "shadow_bilinear": True},
      "variants": {"fps_cap": [40, 30, 60, 20, 0], "cutscene_cap": [25, 0, 20, 24, 30], "fullscreen": [True, False],
                   "present_scale": ["fit", "stretch"]}},
-    {"id": "custom", "name": "Свои настройки", "description": "Всё, что вы изменили сами: значения запоминаются.",
+    {"id": "custom", "name": Msg('Custom settings'), "description": Msg('Everything you changed yourself: the values are remembered.'),
      "sets": {}},
 ]
 PROFILES_BY_ID = {profile["id"]: profile for profile in PROFILES}
 # The tier each profile stands for (the Hardware page's words: Очень низкое .. Ультра, RTX-оптимизированный).
-PROFILE_TIERS = {"performance": "Очень низкое", "lite": "Низкое", "balanced": "Среднее", "quality": "Высокое",
-                 "ultra": "Ультра", "rtx3060": "RTX 3060 12 GB", "rtx3060-next": "RTX-оптимизированный",
-                 "custom": "Свои настройки"}
+PROFILE_TIERS = {"performance": Msg('Very low'), "lite": Msg('Low'), "balanced": Msg('Average'), "quality": Msg('High'),
+                 "ultra": Msg('Ultra'), "rtx3060": "RTX 3060 12 GB", "rtx3060-next": Msg('RTX-optimized'),
+                 "custom": Msg('Custom settings')}
 # What every profile has (the brief: Series S, DLSS quality, cap 30, sharpening 0.4, anisotropy 16, -Stable, the
 # short log, precompile, no ray tracing, no frame generation): the schema's defaults are those.
 PROFILE_BASE = {key: OPTIONS_BY_ID[key]["default"] for key in PROFILE_KEYS}
@@ -474,7 +447,7 @@ def _value_label(option: dict, value) -> str:
         if _same(item["value"], value):
             return item["label"]
     if option["kind"] == "toggle":
-        return "вкл." if value else "выкл."
+        return Msg('on') if value else Msg('off')
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return _num_text(value, comma=True)
     return str(value)
@@ -486,30 +459,30 @@ def _canon(option: dict, value):
     kind = option["kind"]
     if kind == "toggle":
         if not isinstance(value, bool):
-            raise ApiError(f"«{label}»: нужно true или false.")
+            raise ApiError(tr('"{0}": true or false is needed.', (label)))
         return value
     if kind == "choice":
         for item in option["values"]:
             if _same(item["value"], value):
                 return item["value"]
         shown = ", ".join(item["label"] for item in option["values"])
-        raise ApiError(f"«{label}»: такого значения нет. Возможные: {shown}.")
+        raise ApiError(tr('"{0}": no such value. Possible: {1}.', (label), (shown)))
     if kind == "slider":
         if isinstance(value, str):
             try:
                 value = float(value.strip().replace(",", "."))
             except ValueError:
-                raise ApiError(f"«{label}»: нужно число.") from None
+                raise ApiError(tr('"{0}": a number is needed.', (label))) from None
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise ApiError(f"«{label}»: нужно число.")
+            raise ApiError(tr('"{0}": a number is needed.', (label)))
         lo, hi, step = option["min"], option["max"], option["step"]
         if value < lo - 1e-9 or value > hi + 1e-9:
-            raise ApiError(f"«{label}»: значение от {_num_text(lo, True)} до {_num_text(hi, True)}.")
+            raise ApiError(tr('"{0}": a value from {1} to {2}.', (label), (_num_text(lo, True)), (_num_text(hi, True))))
         snapped = lo + round((value - lo) / step) * step
         return round(min(hi, max(lo, snapped)), 4)
     if kind == "info":
-        raise ApiError(f"«{label}» только показывает значение: его не задают.")
-    raise ApiError(f"«{label}» недоступно: {option.get('reason') or 'этого нет в рантайме'}.")
+        raise ApiError(tr('"{0}" only shows a value: it is not set.', (label)))
+    raise ApiError(tr('"{0}" is not available: {1}.', (label), (option.get('reason') or Msg('the runtime does not have this'))))
 
 
 def _clean(option: dict, value):
@@ -741,8 +714,8 @@ def recommendation(ctx, env: dict) -> dict | None:
     if profile is None:
         return None
     made = PROFILES_BY_ID[profile].get("card")
-    reason = (f"Профиль сделан для этой карты ({env.get('card')})." if made else
-              "Для этой видеокарты замеров нет: начните с профиля «Производительность».")
+    reason = (tr('The profile is made for this card ({0}).', (env.get('card'))) if made else
+              Msg('There are no measurements for this graphics card: start with the "Performance" profile.'))
     return {"profile": profile, "reason": reason}
 
 
@@ -761,13 +734,12 @@ def _dlss_reason(options: dict, env: dict) -> str | None:
     """Why DLSS cannot make the picture here; None when it can."""
     card = env.get("card")
     if card and not _is_rtx(card):
-        return f"нужна видеокарта NVIDIA RTX, а на этом ПК {card}"
+        return tr('an NVIDIA RTX graphics card is needed, and this PC has {0}', (card))
     if not env["dlss_dll"]:
-        return ("нет файлов DLSS от NVIDIA: их скачивает d3d12\\Get-NVIDIA-DLSS.cmd (около 60–70 МБ, страница "
-                "«Инструменты»)")
+        return (Msg('no DLSS files from NVIDIA: d3d12\\Get-NVIDIA-DLSS.cmd downloads them (about 60–70 MB, the "Tools" page)'))
     build = _build(options, env)
     if env["built"].get(build) == "no-dlss":
-        return f"сборка d3d12\\target\\{build} сделана без DLSS: пересоберите её (страница «Инструменты»)"
+        return tr('the d3d12\\target\\{0} build was made without DLSS: rebuild it (the "Tools" page)', (build))
     return None
 
 
@@ -792,54 +764,50 @@ def _availability(options: dict, env: dict) -> dict:
     # Console: Series X on a PC under 48 GB of RAM is offered, with the measured warning.
     ram = env.get("ram_gb")
     if ram is not None and ram < BIG_RAM_GB:
-        note = (f"На этом ПК {ram:.0f} ГБ ОЗУ: Series X берёт около {NEED_COMMIT_GB['series-x']} ГБ выделяемой "
-                "памяти, на ПК с 32 ГБ три запуска закончились её нехваткой.")
+        note = (tr('This PC has {0:.0f} GB of RAM: Series X takes about {1} GB of committable memory, on a PC with 32 GB three launches ran out of it.', (ram), (NEED_COMMIT_GB['series-x'])))
         result["console"]["note"] = {"text": note, "tone": "warn"} if not series_s else None
         result["console"]["series_x_warning"] = note
 
     # Upscaler.
     values = result["upscaler"]["values"]
     if series_s:
-        values[0] = f"DLSS недоступен: {dlss_reason}" if dlss_reason else None
-        values[2] = ("на Series S это FidelityFX игры: её переведённые шейдеры занимают около 150 мс на кадр на "
-                     "ПК-видеокарте")
+        values[0] = tr('DLSS not available: {0}', (dlss_reason)) if dlss_reason else None
+        values[2] = (Msg("on Series S this is the game's FidelityFX: its translated shaders take about 150 ms per frame on a PC graphics card"))
     else:
-        values[0] = f"DLSS недоступен: {dlss_reason}" if dlss_reason else None
-        values[1] = "на Series X без DLSS картинку масштабирует сама игра («Апскейлер игры»)"
+        values[0] = tr('DLSS not available: {0}', (dlss_reason)) if dlss_reason else None
+        values[1] = Msg('on Series X without DLSS the game scales the picture itself ("Game upscaler")')
     if upscaler == "stretch" and options["upscaler"] == "stretch":
-        result["upscaler"]["note"] = {"text": "Только для диагностики: края ступенчатые, волосы и сетки точками.",
+        result["upscaler"]["note"] = {"text": Msg('Diagnostics only: jagged edges, hair and grids as dots.'),
                                       "tone": "warn"}
     elif options["upscaler"] == "dlss" and dlss_reason:
-        fallback = "картинка будет растянута без сглаживания" if series_s else "работает апскейлер игры"
-        result["upscaler"]["note"] = {"text": f"DLSS недоступен ({dlss_reason}): {fallback}.", "tone": "bad"}
+        fallback = Msg('the picture will be stretched without anti-aliasing') if series_s else Msg("the game's upscaler is used")
+        result["upscaler"]["note"] = {"text": tr('DLSS not available ({0}): {1}.', (dlss_reason), (fallback)), "tone": "bad"}
     elif not series_s and upscaler == "dlss":
-        result["upscaler"]["note"] = {"text": "Series X с DLSS — экспериментальный путь: мир на нём пока не "
-                                              "освещается.", "tone": "warn"}
+        result["upscaler"]["note"] = {"text": Msg('Series X with DLSS is an experimental path: the world is not lit on it yet.'), "tone": "warn"}
 
     # DLSS mode.
     if series_s:
         for index in (1, 2):
-            result["dlss_mode"]["values"][index] = ("Series S рендерит только 1280×720: другие режимы дают чёрный мир "
-                                                    "(проверено 01.12.2026), скрипт запуска их не принимает")
+            result["dlss_mode"]["values"][index] = (Msg('Series S renders only 1280×720: other modes give a black world (checked 01.12.2026), the launch script does not accept them'))
     if upscaler != "dlss":
-        result["dlss_mode"].update(available=False, reason="режим выбирают только с DLSS")
+        result["dlss_mode"].update(available=False, reason=Msg('the mode is chosen only with DLSS'))
 
     # Dynamic resolution.
     if series_s:
         result["dynamic_resolution"].update(available=False,
-                                            reason="профиль Series S рендерит фиксированные 1280×720")
+                                            reason=Msg('the Series S profile renders a fixed 1280×720'))
     elif upscaler == "dlss":
-        result["dynamic_resolution"].update(available=False, reason="с DLSS размер рендера задаёт режим DLSS")
+        result["dynamic_resolution"].update(available=False, reason=Msg('with DLSS the render size is set by the DLSS mode'))
 
     # The lighting stand-in is off while the rays light the picture.
     for key in LIGHTING:
         if rt:
             result[key].update(available=False,
-                               reason="с трассировкой лучей свет считают лучи: заменитель выключен")
+                               reason=Msg('with ray tracing the rays compute the light: the stand-in is off'))
 
     # Title keys and the anisotropy: what "Как в наборе" leaves them at with the set chosen.
     title_set = TITLE_SETS.get(options["title_graphics"])
-    file_word = "значение первого файла" if options["title_graphics"] == "original" else "значение файла игры"
+    file_word = Msg("the first file's value") if options["title_graphics"] == "original" else Msg('game file value')
     for key in TITLE_KEY_OPTIONS:
         name = OPTIONS_BY_ID[key]["title_key"]
         own = title_set.get(name) if title_set else None
@@ -854,40 +822,37 @@ def _availability(options: dict, env: dict) -> dict:
     # Frame generation: never on by default; never counted as the game's FPS.
     card = env.get("card")
     if not card:
-        fg = "нужна RTX 40/50; видеокарта этого ПК ещё не определена"
+        fg = Msg("RTX 40/50 is needed; this PC's graphics card is not detected yet")
     elif not _is_rtx_40_50(card):
-        fg = f"нужна RTX 40/50 (на этом ПК {card})"
+        fg = tr('RTX 40/50 is needed (this PC has {0})', (card))
     elif not env["streamline"]:
-        fg = "нет файлов Streamline от NVIDIA: их скачивает d3d12\\Get-NVIDIA-DLSS.cmd"
+        fg = Msg('no Streamline files from NVIDIA: d3d12\\Get-NVIDIA-DLSS.cmd downloads them')
     elif dlss_reason:
-        fg = f"нужен DLSS: {dlss_reason}"
+        fg = tr('DLSS is needed: {0}', (dlss_reason))
     elif rt:
-        fg = "с трассировкой лучей генерация кадров DLSS пока не работает"
+        fg = Msg('DLSS frame generation does not work with ray tracing yet')
     else:
         fg = None
     if fg:
         result["dlss_fg"].update(available=False, reason=fg)
     if not env["amd"]:
-        result["fsr_fg"].update(available=False, reason="нет файлов AMD: двух подписанных DLL в "
-                                                        "d3d12\\amd-sdk\\FidelityFX\\bin (лаунчер их не скачивает)")
+        result["fsr_fg"].update(available=False, reason=Msg('no AMD files: the two signed DLLs in d3d12\\amd-sdk\\FidelityFX\\bin (the launcher does not download them)'))
     elif dlss_reason:
-        result["fsr_fg"].update(available=False, reason=f"ей нужны векторы движения DLSS: {dlss_reason}")
+        result["fsr_fg"].update(available=False, reason=tr('it needs DLSS motion vectors: {0}', (dlss_reason)))
 
     # Diagnostics.
     if not env["exe"]["play"]:
         result["build_play"].update(available=False,
-                                    reason="нет сборки play (d3d12\\target\\play\\leonida.exe): её собирают на "
-                                           "странице «Инструменты»")
+                                    reason=Msg('no play build (d3d12\\target\\play\\leonida.exe): it is built on the "Tools" page'))
     if options.get("skip_memory_check"):
-        result["skip_memory_check"]["note"] = {"text": "Без проверки нехватка выделяемой памяти проявится уже в "
-                                                       "игре.", "tone": "warn"}
+        result["skip_memory_check"]["note"] = {"text": Msg('Without the check, a lack of committable memory will show up in the game itself.'), "tone": "warn"}
 
     # Experimental switches: shown once the runtime has them.
     for key, name in EXPERIMENTAL:
         if name in env["switches"]:
             result[key]["details"] = env["switches"][name]
         else:
-            result[key].update(available=False, hidden=True, reason="этого переключателя пока нет в рантайме")
+            result[key].update(available=False, hidden=True, reason=Msg('the runtime does not have this switch yet'))
     return result
 
 
@@ -951,10 +916,10 @@ def _anisotropy_text(options: dict) -> str:
     """The anisotropy a start gives, in words: "анизотропия 16× (набор)", "анизотропия как в файле игры"."""
     written = anisotropy_written(options)
     if written is None:
-        return ("анизотропия как в первом файле" if options["title_graphics"] == "original" else
-                "анизотропия как в файле игры")
+        return (Msg('anisotropy as in the first file') if options["title_graphics"] == "original" else
+                Msg('anisotropy as in the game file'))
     shown = f"{written}×" if written else "0"
-    return f"анизотропия {shown}" + (" (набор)" if anisotropy_arg(options) is None else "")
+    return tr('anisotropy {0}', (shown)) + (Msg(' (set)') if anisotropy_arg(options) is None else "")
 
 
 def _more_pairs(options: dict, env: dict) -> list[tuple[str, str]]:
@@ -1014,8 +979,8 @@ def _effective(options: dict, env: dict) -> dict:
     warnings: list = []
     dlss_reason = _dlss_reason(options, env)
     if options["upscaler"] == "dlss" and dlss_reason:
-        warnings.append(f"DLSS недоступен ({dlss_reason}): " +
-                        ("картинка будет растянута без сглаживания." if series_s else "работает апскейлер игры."))
+        warnings.append(tr('DLSS not available ({0}): ', (dlss_reason)) +
+                        (Msg('the picture will be stretched without anti-aliasing.') if series_s else Msg("the game's upscaler is used.")))
     mode = None
     dynamic = False
     render_min = None
@@ -1034,8 +999,7 @@ def _effective(options: dict, env: dict) -> dict:
         scale = DLSS_SCALE[mode]
         render = [round(output[0] * scale), round(output[1] * scale)]
         key = f"dlss-{mode}"
-        warnings.append("Series X с DLSS — экспериментальный путь: мир на нём пока не освещается (о том же "
-                        "предупреждает скрипт запуска).")
+        warnings.append(Msg('Series X with DLSS is an experimental path: the world is not lit on it yet (the launch script warns about the same).'))
     else:
         output = list(SERIES_X_OUTPUT)
         render = list(SERIES_X_OUTPUT)
@@ -1045,12 +1009,9 @@ def _effective(options: dict, env: dict) -> dict:
         if dynamic:
             render_min = [round(output[0] * SERIES_X_LOWEST / output[1]), SERIES_X_LOWEST]
     if not series_s and env.get("ram_gb") is not None and env["ram_gb"] < BIG_RAM_GB:
-        warnings.append(f"На этом ПК {env['ram_gb']:.0f} ГБ ОЗУ: Series X берёт около {NEED_COMMIT_GB['series-x']} "
-                        "ГБ выделяемой памяти (ОЗУ плюс файл подкачки), на ПК с 32 ГБ три запуска закончились её "
-                        "нехваткой. Для 32 ГБ — Series S.")
+        warnings.append(tr('This PC has {0:.0f} GB of RAM: Series X takes about {1} GB of committable memory (RAM plus page file), on a PC with 32 GB three launches ran out of it. For 32 GB use Series S.', (env['ram_gb']), (NEED_COMMIT_GB['series-x'])))
     if series_s and options["upscaler"] == "stretch":
-        warnings.append("Без DLSS картинка растягивается без сглаживания: ступенчатые края, точечные волосы. Это "
-                        "режим для диагностики.")
+        warnings.append(Msg('Without DLSS the picture is stretched without anti-aliasing: jagged edges, dotted hair. This is a diagnostics mode.'))
     availability = _availability(options, env)
     frame_gen = None
     if options["dlss_fg"] and availability["dlss_fg"]["available"]:
@@ -1058,18 +1019,15 @@ def _effective(options: dict, env: dict) -> dict:
     elif options["fsr_fg"] and availability["fsr_fg"]["available"]:
         frame_gen = "fsr"
     if frame_gen:
-        warnings.append("Генерация кадров включена: показанных кадров больше, но FPS игры считается по нарисованным.")
+        warnings.append(Msg('Frame generation is on: more frames are shown, but game FPS is counted from the drawn ones.'))
     if options["ray_tracing"]:
-        warnings.append("Трассировка лучей: на RTX 4060 Ti с ней было от 3 до 7 кадров/с, до 4 ГБ видеопамяти "
-                        "дополнительно и несколько минут сборки шейдеров при первом запуске.")
+        warnings.append(Msg('Ray tracing: on an RTX 4060 Ti it gave 3 to 7 fps, up to 4 GB of extra video memory and several minutes of shader building on the first launch.'))
     if options["skip_memory_check"]:
-        warnings.append("Проверка памяти пропускается: при нехватке выделяемой памяти игра может закончиться "
-                        "ошибкой в компиляторе шейдеров.")
+        warnings.append(Msg('The memory check is skipped: when committable memory runs short, the game may end with an error in the shader compiler.'))
     menu = env.get("menu") or {}
     if menu:
-        shown = ", ".join(sorted(menu)[:6]) + (" и другие" if len(menu) > 6 else "")
-        warnings.append(f"Меню F1 сохранило свои значения (d3d12\\leonida-settings.txt): {shown}. Они действуют "
-                        "поверх лаунчера.")
+        shown = ", ".join(sorted(menu)[:6]) + (Msg(' and others') if len(menu) > 6 else "")
+        warnings.append(tr('The F1 menu saved its own values (d3d12\\leonida-settings.txt): {0}. They apply on top of the launcher.', (shown)))
     cushion = 0
     if env.get("ram_gb") is not None and env["ram_gb"] < BIG_RAM_GB:
         cushion = CUSHION_MB[options["console"]]
@@ -1080,8 +1038,8 @@ def _effective(options: dict, env: dict) -> dict:
 
 
 def _antialiasing_text(upscaler: str) -> str:
-    return {"dlss": "DLSS", "stretch": "Нет: края ступенчатые",
-            "title": "Собственный апскейлер игры"}[upscaler]
+    return {"dlss": "DLSS", "stretch": Msg('None: jagged edges'),
+            "title": Msg("The game's own upscaler")}[upscaler]
 
 
 def _summary(options: dict, env: dict | None = None) -> list[str]:
@@ -1091,8 +1049,8 @@ def _summary(options: dict, env: dict | None = None) -> list[str]:
         "dlss" if options["upscaler"] == "dlss" else ("stretch" if series_s else "title"))
     lines = ["Series S" if series_s else "Series X"]
     if series_s:
-        lines.append("DLSS «Качество» 1280×720 → 1920×1080" if upscaler == "dlss" else
-                     "растяжение 1280×720 → 1920×1080")
+        lines.append(Msg('DLSS "Quality" 1280×720 → 1920×1080') if upscaler == "dlss" else
+                     Msg('stretch 1280×720 → 1920×1080'))
     elif upscaler == "dlss":
         mode = options["dlss_mode"]
         scale = DLSS_SCALE[mode]
@@ -1100,16 +1058,16 @@ def _summary(options: dict, env: dict | None = None) -> list[str]:
         lines.append(f"DLSS «{_value_label(OPTIONS_BY_ID['dlss_mode'], mode)}» "
                      f"{round(out[0] * scale)}×{round(out[1] * scale)} → {out[0]}×{out[1]}")
     else:
-        lines.append("апскейлер игры, 1080–1440 строк" if options["dynamic_resolution"] else
-                     "апскейлер игры, 2560×1440")
-    lines.append(f"набор игры «{TITLE_SET_NAMES.get(options['title_graphics'], options['title_graphics'])}»")
+        lines.append(Msg('game upscaler, 1080–1440 lines') if options["dynamic_resolution"] else
+                     Msg('game upscaler, 2560×1440'))
+    lines.append(tr('game set "{0}"', (TITLE_SET_NAMES.get(options['title_graphics'], options['title_graphics']))))
     cap = options["fps_cap"]
-    lines.append(f"до {cap} кадров/с" if cap else "без ограничения кадров")
-    lines.append(f"резкость {_num_text(options['sharpen'], True)}")
+    lines.append(tr('up to {0} fps', (cap)) if cap else Msg('no frame limit'))
+    lines.append(tr('sharpness {0}', (_num_text(options['sharpen'], True))))
     lines.append(_anisotropy_text(options))
-    lines.append("во весь экран" if options["fullscreen"] else "в окне")
+    lines.append(Msg('fullscreen') if options["fullscreen"] else Msg('windowed'))
     if options["ray_tracing"]:
-        lines.append("трассировка лучей")
+        lines.append(Msg('ray tracing'))
     return lines
 
 
@@ -1232,12 +1190,12 @@ def _describe(data: dict, env: dict) -> dict:
     if preset:
         own = (env.get("presets") or {}).get(preset) or {}
         problem = preset_problem(preset, env)
-        warnings = list(eff["warnings"]) + ([f"Профиль не запустить: {problem}."] if problem else [])
+        warnings = list(eff["warnings"]) + ([tr('The profile cannot be launched: {0}.', (problem))] if problem else [])
         return dict(_describe_options(profile, options, eff), preset=preset, preset_more=dict(own.get("more") or {}),
                     preset_title=own.get("title") or "", preset_problem=problem, build="play",
                     title_set={}, more_text=({"LEONIDA_FPS_CAP_CUTSCENE": str(options["cutscene_cap"])}
                                              if options["cutscene_cap"] else {}),
-                    summary=[f"пресет {preset}"] + _summary(options, env) + ["сборка play"], warnings=warnings)
+                    summary=[tr('preset {0}', (preset))] + _summary(options, env) + [Msg('play build', 1)], warnings=warnings)
     return dict(_describe_options(profile, options, eff), preset=None, preset_more=None, preset_title=None,
                 preset_problem=None, title_set=dict(_title_set_pairs(options)),
                 more_text=dict(_more_pairs(options, env)), build=eff["build"], summary=_summary(options, env),
@@ -1293,11 +1251,9 @@ def preset_problem(preset: str, env: dict) -> str | None:
     """Why a start through `preset` cannot be made here (Russian), else None."""
     names = (env.get("presets") or {}).get("names")
     if names is not None and preset not in names:
-        return (f"скрипт запуска (scripts\\play-d3d12.ps1) не знает пресета {preset}: в этой копии репозитория его "
-                "нет")
+        return (tr('the launch script (scripts\\play-d3d12.ps1) does not know the preset {0}: it is not in this copy of the repository', (preset)))
     if not env["exe"]["play"]:
-        return ("нет сборки play (d3d12\\target\\play\\leonida.exe), а этот профиль запускает её, как "
-                "Play-VIctory.cmd: соберите её на странице «Инструменты» («Пересобрать play»)")
+        return (Msg('there is no play build (d3d12\\target\\play\\leonida.exe), and this profile launches it, like Play-VIctory.cmd: build it on the "Tools" page ("Rebuild play")'))
     return None
 
 
@@ -1310,7 +1266,7 @@ def _preset_argv(ctx, data: dict, env: dict, preset: str, game: str, data_dir: s
     options = data["options"]
     problem = preset_problem(preset, env)
     if problem:
-        raise ApiError(f"Профиль «{PROFILES_BY_ID[data['profile']]['name']}» не запустить: {problem}.", status=409)
+        raise ApiError(tr('The "{0}" profile cannot be launched: {1}.', (PROFILES_BY_ID[data['profile']]['name']), (problem)), status=409)
     argv = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
             os.path.join(ctx.repo, "scripts", "play-d3d12.ps1"), "-Game", game]
     if data_dir:
@@ -1352,7 +1308,7 @@ def _argv(ctx, data: dict, env: dict, prepare_only: bool = False, game: str | No
     settings = ctx.settings()
     game = (game if game is not None else settings.get("game_dir", "")).strip()
     if not game:
-        raise ApiError("Папка игры не выбрана: укажите папку, где лежит game_scarlett_master.exe.", status=409)
+        raise ApiError(Msg('The game folder is not selected: choose the folder that holds game_scarlett_master.exe.'), status=409)
     data_dir = str(settings.get("data_dir", "")).strip()
     preset = profile_preset(data["profile"])
     if preset:
@@ -1436,7 +1392,7 @@ def profile_command(ctx, profile_id: str, game: str | None = None) -> list[str]:
     """The command a start of `profile_id` with its own values and no diagnostics would run, without choosing it
     (the Installation page compares it with the owner's Play-VIctory.cmd). ApiError as play_command."""
     if profile_id not in PROFILES_BY_ID or profile_id == "custom":
-        raise ApiError(f"Нет такого профиля: «{profile_id}».", status=404)
+        raise ApiError(tr('No such profile: "{0}".', (profile_id)), status=404)
     data, env = _current(ctx)
     options = {key: OPTIONS_BY_ID[key]["default"] for key in SETTABLE}
     options.update(profile_options(profile_id))
@@ -1668,7 +1624,7 @@ def schema(ctx=None) -> dict:
                  "build": profile.get("build"), "tier": PROFILE_TIERS.get(profile["id"])}
         if profile["id"] != "custom":
             options_of = profile_options(profile["id"])
-            entry["summary"] = ([f"пресет {profile['preset']}"] if profile.get("preset") else []) + _summary(options_of)
+            entry["summary"] = ([tr('preset {0}', (profile['preset']))] if profile.get("preset") else []) + _summary(options_of)
             entry["sets"] = {k: options_of[k] for k in ("console", "upscaler", "dlss_mode", "title_graphics", "fps_cap",
                                                          "sharpen", "anisotropy", "fullscreen", "present_scale",
                                                          "cutscene_cap")}
@@ -1691,7 +1647,7 @@ def full_state(ctx, data: dict | None = None, env: dict | None = None, adjusted:
         "render_scale": (f"{_num_text(eff['render_min'][1] / eff['output'][1], True)} – 1"
                          if eff["render_min"] else _num_text(round(eff["render_scale"], 3), True)),
         "antialiasing": _antialiasing_text(eff["upscaler"]),
-        "vsync": "Кадр показывается сразу (tearing)" if options["tearing"] else "Кадр ждёт обновления экрана",
+        "vsync": Msg('The frame is presented at once (tearing)') if options["tearing"] else Msg('The frame waits for the screen refresh'),
     }
     command: dict = {"argv": None, "line": None, "error": None}
     try:
@@ -1737,7 +1693,7 @@ def set_option(ctx, option_id: str, value, confirmed: bool = False) -> dict:
     """Sets one option (validated against the schema and what this PC has) and answers the new full state."""
     option = OPTIONS_BY_ID.get(option_id) if isinstance(option_id, str) else None
     if option is None:
-        raise ApiError(f"Нет такой настройки: «{option_id}».", status=404)
+        raise ApiError(tr('No such setting: "{0}".', (option_id)), status=404)
     env = environment(ctx)
     with _lock:
         data = _load(ctx, env)
@@ -1745,14 +1701,14 @@ def set_option(ctx, option_id: str, value, confirmed: bool = False) -> dict:
         value = _canon(option, value)
         availability = _availability(options, env)[option_id]
         if not availability["available"] and not _is_off(option, value):
-            raise ApiError(f"«{option['label']}» недоступно: {availability['reason']}.", status=409)
+            raise ApiError(tr('"{0}" is not available: {1}.', (option['label']), (availability['reason'])), status=409)
         if option.get("values") and availability.get("values"):
             index = next(i for i, item in enumerate(option["values"]) if _same(item["value"], value))
             reason = availability["values"][index]
             if reason and not _same(options[option_id], value):
                 raise ApiError(f"«{option['label']}» — «{option['values'][index]['label']}»: {reason}.", status=409)
         if option_id == "ray_tracing" and value is True and not confirmed:
-            raise ApiError("Трассировку лучей включают только с подтверждением на странице «Графика».", status=409)
+            raise ApiError(Msg('Ray tracing is turned on only with confirmation on the "Graphics" page.'), status=409)
         before = options[option_id]
         options[option_id] = value
         adjusted = _adjust(options, option_id)
@@ -1780,7 +1736,7 @@ def set_option(ctx, option_id: str, value, confirmed: bool = False) -> dict:
 def choose_profile(ctx, profile_id: str) -> dict:
     """Takes a profile's whole option set (the diagnostics stay as they are) and answers the new full state."""
     if not isinstance(profile_id, str) or profile_id not in PROFILES_BY_ID:
-        raise ApiError(f"Нет такого профиля: «{profile_id}».", status=404)
+        raise ApiError(tr('No such profile: "{0}".', (profile_id)), status=404)
     env = environment(ctx)
     with _lock:
         data = _load(ctx, env)
@@ -1840,7 +1796,7 @@ def _dry_run(ctx) -> dict:
         return dict(common.preview(argv), line=ps_line(argv))
     game = ctx.settings().get("game_dir", "").strip()
     if not ctx.core.game_exe_present(game):
-        raise ApiError(f"В папке игры нет game_scarlett_master.exe: {game}", status=409)
+        raise ApiError(tr('The game folder has no game_scarlett_master.exe: {0}', (game)), status=409)
 
     def work(progress):
         lines: list = []
@@ -1849,7 +1805,7 @@ def _dry_run(ctx) -> dict:
             if len(lines) < 4000:
                 lines.append(line)
 
-        progress(None, None, "Скрипт запуска проверяет настройки…")
+        progress(None, None, Msg('The launch script is checking the settings…'))
         code = common.run_process(ctx, argv, on_line=keep, progress=progress)
         picture, summary, settings_seen, memory = None, None, {}, []
         for line in lines:
@@ -1868,7 +1824,7 @@ def _dry_run(ctx) -> dict:
         return {"code": code, "ok": code == 0, "lines": lines, "picture": picture, "summary": summary,
                 "settings": settings_seen, "memory": memory, "argv": argv, "line": ps_line(argv)}
 
-    job = ctx.jobs.start("config-dry-run", work, title="Проверка без запуска")
+    job = ctx.jobs.start("config-dry-run", work, title=Msg('Check without launching', 1))
     return {"job": job, "argv": argv, "line": ps_line(argv)}
 
 
@@ -1877,7 +1833,7 @@ def routes(ctx) -> dict:
 
     def confirmed_reset(body: dict) -> dict:
         if body.get("confirm") is not True:
-            raise ApiError("Сброс настроек графики не подтверждён.", status=400)
+            raise ApiError(Msg('The graphics settings reset was not confirmed.'), status=400)
         return reset(ctx)
 
     def get_command(query: dict) -> dict:

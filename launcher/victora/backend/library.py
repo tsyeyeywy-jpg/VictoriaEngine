@@ -59,6 +59,7 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
 MAX_SCRIPT = 1 << 20            # the largest Lua script the runtime reads (MAX_SCRIPT, leonida-lua manifest.rs)
 DESCRIBE_PREFIX = 1 << 20       # bytes of a blob read to tell packed from plain in the list
@@ -67,7 +68,7 @@ IMPORT_LIMIT = 256 << 20        # a file bigger than this is not taken as a blob
 STATUS_FRESH_S = 600            # a status file older than this does not count as a running game
 JOB_NAME = "library-saves"      # one save job at a time (Jobs.start(unique=True))
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
-DOCS = {"lua": ("docs/lua-modding.md", "Lua-моды"), "format": ("docs/modding.md", "Формат mod.json")}
+DOCS = {"lua": ("docs/lua-modding.md", Msg('Lua mods')), "format": ("docs/modding.md", Msg('mod.json format'))}
 
 _saves_busy = threading.Lock()      # one change of the saves at a time (a job and a request alike)
 _mods_lock = threading.Lock()       # one manifest write at a time
@@ -158,17 +159,17 @@ def _refuse_while_running(ctx, what: str) -> None:
     ctx.require_no_game, with the reason in the details."""
     reason = running_reason(ctx)
     if reason == "prepare":
-        raise ApiError(f"Идёт подготовка шейдеров: дождитесь её конца или остановите её, чтобы {what}.", status=409,
+        raise ApiError(tr('Shader preparation is running: wait for it to end or stop it to {0}.', (what)), status=409,
                        game_running=False, running_reason=reason)
     if reason:
-        raise ApiError(f"Игра запущена: закройте её, чтобы {what}.", status=409, game_running=True,
+        raise ApiError(tr('The game is running: close it to {0}.', (what)), status=409, game_running=True,
                        running_reason=reason)
 
 
 @contextlib.contextmanager
 def _saves_exclusive():
     if not _saves_busy.acquire(blocking=False):
-        raise ApiError("С сохранениями уже выполняется другое действие: дождитесь его конца.", status=409)
+        raise ApiError(Msg('Another action is already running on the saves: wait for it to end.'), status=409)
     try:
         yield
     finally:
@@ -178,54 +179,54 @@ def _saves_exclusive():
 # ---------------------------------------------------------------- mods: Russian words for the tool's messages
 
 _MOD_ERRORS = (
-    (r"mod\.json is UTF-16; save it as UTF-8", "mod.json сохранён в UTF-16: пересохраните его в UTF-8."),
-    (r"mod\.json is not UTF-8.*", "mod.json не в кодировке UTF-8."),
+    (r"mod\.json is UTF-16; save it as UTF-8", Msg('mod.json is saved in UTF-16: save it again in UTF-8.')),
+    (r"mod\.json is not UTF-8.*", Msg('mod.json is not in UTF-8 encoding.')),
     (r"mod\.json is not valid JSON \(.* at line (\d+), column (\d+)\)",
-     "mod.json — не JSON: ошибка в строке {0}, столбец {1}."),
-    (r"cannot read mod\.json: (.*)", "mod.json не читается: {0}"),
-    (r"mod\.json is not a JSON object", "mod.json должен быть объектом JSON: {{ ... }}."),
-    (r'"enabled" must be true or false', "«enabled» должен быть true или false."),
-    (r'"archetype_swaps" must be a list', "«archetype_swaps» должен быть списком."),
-    (r'(archetype_swaps\[\d+\]) needs "from" and "to" model names', "{0}: нужны имена моделей «from» и «to»."),
+     Msg('mod.json is not JSON: error at line {0}, column {1}.')),
+    (r"cannot read mod\.json: (.*)", Msg('mod.json cannot be read: {0}')),
+    (r"mod\.json is not a JSON object", Msg('mod.json must be a JSON object: {{ ... }}.')),
+    (r'"enabled" must be true or false', Msg('"enabled" must be true or false.')),
+    (r'"archetype_swaps" must be a list', Msg('"archetype_swaps" must be a list.')),
+    (r'(archetype_swaps\[\d+\]) needs "from" and "to" model names', Msg('{0}: the model names "from" and "to" are needed.')),
     (r'(archetype_swaps\[\d+\]) "when" can only be "always".*',
-     "{0}: «when» может быть только «always», пока игра не сообщает, какая идёт миссия."),
-    (r"(archetype_swaps\[\d+\]) swaps a model with itself", "{0} заменяет модель ею же."),
-    (r"(archetype_swaps\[\d+\]) (.*) -> (.*?): (.*)", "{0} {1} → {2}: неверное имя модели ({3})."),
-    (r'"camera" must be an object', "«camera» должен быть объектом."),
-    (r'"camera": "view_mode" must be .*', "camera: «view_mode» — «first_person» или «default»."),
-    (r'"camera": "first_person_value" must be .*', "camera: «first_person_value» — целое от 0 до 255."),
-    (r'"camera": "contexts" must be .*', "camera: «contexts» — список целых от 0 до 4294967295."),
+     Msg('{0}: "when" can only be "always" while the game does not report which mission is running.')),
+    (r"(archetype_swaps\[\d+\]) swaps a model with itself", Msg('{0} replaces a model with itself.')),
+    (r"(archetype_swaps\[\d+\]) (.*) -> (.*?): (.*)", Msg('{0} {1} → {2}: invalid model name ({3}).')),
+    (r'"camera" must be an object', Msg('"camera" must be an object.')),
+    (r'"camera": "view_mode" must be .*', Msg('camera: "view_mode" is "first_person" or "default".')),
+    (r'"camera": "first_person_value" must be .*', Msg('camera: "first_person_value" is an integer from 0 to 255.')),
+    (r'"camera": "contexts" must be .*', Msg('camera: "contexts" is a list of integers from 0 to 4294967295.')),
 )
 
 _MOD_WARNINGS = (
-    (r'"name" is not a string; the folder name is shown instead', "«name» — не строка: показано имя папки."),
-    (r'"game_version" is not a string; gta6rt ignores it', "«game_version» — не строка: рантайм его не читает."),
+    (r'"name" is not a string; the folder name is shown instead', Msg('"name" is not a string: the folder name is shown.')),
+    (r'"game_version" is not a string; gta6rt ignores it', Msg('"game_version" is not a string: the runtime does not read it.')),
     (r"(archetype_swaps\[\d+\]) repeats (archetype_swaps\[\d+\]); the later swap wins",
-     "{0} повторяет {1}: действует последняя замена."),
+     Msg('{0} repeats {1}: the last replacement wins.')),
 )
 
 _SAVE_ERRORS = (
-    (r"There are no saves to back up\.?", "Сохранений нет: копировать нечего."),
-    (r"Not a save backup: unexpected entry (.*)\.", "Это не резервная копия сохранений: в архиве лишняя запись {0}."),
-    (r"Not a ZIP file: (.*)", "Файл копии повреждён: это не ZIP-архив ({0})."),
-    (r"The backup is empty\.?", "Резервная копия пуста."),
-    (r"This container has no readable version\.?", "У этого сохранения нет читаемой версии."),
-    (r"A container named (.*) already exists\.?", "Сохранение с именем «{0}» уже есть."),
-    (r"A container name has .*", "Имя: латинские буквы, цифры и _ . - , не длиннее 256 символов."),
-    (r"The file is empty\.?", "Файл пуст: блок не заменён."),
+    (r"There are no saves to back up\.?", Msg('No saves: nothing to copy.')),
+    (r"Not a save backup: unexpected entry (.*)\.", Msg('This is not a save backup: the archive has an extra entry {0}.')),
+    (r"Not a ZIP file: (.*)", Msg('The backup file is damaged: it is not a ZIP archive ({0}).')),
+    (r"The backup is empty\.?", Msg('The backup is empty.')),
+    (r"This container has no readable version\.?", Msg('This save has no readable version.')),
+    (r"A container named (.*) already exists\.?", Msg('A save named "{0}" already exists.')),
+    (r"A container name has .*", Msg('Name: Latin letters, digits and _ . - , no longer than 256 characters.')),
+    (r"The file is empty\.?", Msg('The file is empty: the block was not replaced.')),
 )
 
 _PROBLEMS = {
-    "no version has a readable manifest": "ни у одной версии нет читаемого манифеста",
-    "no version folder": "нет ни одной папки версии",
+    "no version has a readable manifest": Msg('no version has a readable manifest'),
+    "no version folder": Msg('there is no version folder'),
 }
 
 
-def _russian(text: str, table) -> str | None:
+def _matched(text: str, table) -> str | None:
     for pattern, words in table:
         match = re.fullmatch(pattern, text, flags=re.S)
         if match:
-            return words.format(*match.groups())
+            return tr(words, *match.groups())
     return None
 
 
@@ -234,13 +235,13 @@ def _mod_error(text: str, folders: set) -> dict:
     folder, _sep, rest = text.partition(": ")
     if folder not in folders:
         folder, rest = None, text
-    words = _russian(rest, _MOD_ERRORS)
-    return {"folder": folder, "text": words or f"mod.json не принят: {rest}", "original": text}
+    words = _matched(rest, _MOD_ERRORS)
+    return {"folder": folder, "text": words or tr('mod.json not accepted: {0}', (rest)), "original": text}
 
 
 def _save_error(err: Exception) -> str:
     text = str(err)
-    return _russian(text, _SAVE_ERRORS) or f"Ошибка сохранений: {text}"
+    return _matched(text, _SAVE_ERRORS) or tr('Saves error: {0}', (text))
 
 
 def _os_error(err: OSError) -> str:
@@ -323,23 +324,22 @@ def _script_info(mod_path: str, raw: dict) -> dict | None:
     value = raw.get("script")
     info = {"path": value if isinstance(value, str) else None, "exists": False, "size": None, "problem": None}
     if not isinstance(value, str) or not _safe_script(value):
-        info["problem"] = ("«script» должен быть путём к файлу .lua внутри папки мода (без «..», «\\», диска и "
-                           "имён устройств): рантайм не загрузит этот мод.")
+        info["problem"] = (Msg('"script" must be the path of a .lua file inside the mod folder (no "..", "\\", drive or device names): the runtime will not load this mod.'))
         return info
     full = os.path.join(mod_path, *value.split("/"))
     try:
         st = os.stat(full)
     except OSError:
-        info["problem"] = f"Скрипта {value} нет в папке мода: рантайм не загрузит этот мод."
+        info["problem"] = tr('The script {0} is not in the mod folder: the runtime will not load this mod.', (value))
         return info
     if not stat.S_ISREG(st.st_mode):
-        info["problem"] = f"{value} — не файл: рантайм не загрузит этот мод."
+        info["problem"] = tr('{0} is not a file: the runtime will not load this mod.', (value))
         return info
     info.update(exists=True, size=st.st_size)
     if st.st_size == 0:
-        info["problem"] = f"Скрипт {value} пуст: мод ничего не сделает."
+        info["problem"] = tr('The script {0} is empty: the mod will do nothing.', (value))
     elif st.st_size > MAX_SCRIPT:
-        info["problem"] = f"Скрипт {value} больше 1 МБ: рантайм читает скрипт не больше 1 МБ."
+        info["problem"] = tr('The script {0} is larger than 1 MB: the runtime reads a script of at most 1 MB.', (value))
     return info
 
 
@@ -358,7 +358,7 @@ def survey(ctx) -> dict:
     try:
         mods, errors = tool.load_mods(folder)
     except tool.ModsError as err:
-        raise ApiError(f"Папку модов не прочитать: {err}", status=500) from None
+        raise ApiError(tr('The mods folder cannot be read: {0}', (err)), status=500) from None
     overrides, conflicts = tool.swap_conflicts(mods)
     names = {m.folder: m.name for m in mods}
     rows = []
@@ -371,9 +371,9 @@ def survey(ctx) -> dict:
         for warning in mod.warnings:
             if "changes nothing" in warning:
                 if script is None:
-                    warnings.append("Мод ничего не меняет: в нём нет ни скрипта, ни замен моделей, ни камеры.")
+                    warnings.append(Msg('The mod changes nothing: it has no script, no model replacements and no camera.'))
                 continue
-            warnings.append(_russian(warning, _MOD_WARNINGS) or warning)
+            warnings.append(_matched(warning, _MOD_WARNINGS) or warning)
         swaps = []
         for index, swap in enumerate(mod.swaps):
             entry = {"from": swap.from_name, "to": swap.to_name, "from_hash": f"0x{swap.from_id:08X}",
@@ -448,12 +448,10 @@ def check_mods(ctx) -> dict:
             problems.append({"folder": row["folder"], "level": "warn", "text": warning})
     for pair in data["conflicts"]:
         problems.append({"folder": pair["winner"], "level": "warn",
-                         "text": f"«{pair['winner_name']}» и «{pair['overrides_name']}» меняют одну модель "
-                                 f"{pair['model']}: действует «{pair['winner_name']}» (папки грузятся по имени)."})
+                         "text": tr('"{0}" and "{1}" change the same model {2}: "{3}" wins (folders load by name).', (pair['winner_name']), (pair['overrides_name']), (pair['model']), (pair['winner_name']))})
     for pair in data["camera_conflicts"]:
         problems.append({"folder": pair["winner"], "level": "warn",
-                         "text": f"«{pair['winner_name']}» и «{pair['overrides_name']}» оба задают камеру: "
-                                 f"действует «{pair['winner_name']}»."})
+                         "text": tr('"{0}" and "{1}" both set the camera: "{2}" wins.', (pair['winner_name']), (pair['overrides_name']), (pair['winner_name']))})
     bad = sum(1 for p in problems if p["level"] == "bad")
     return {"checked": data["counts"]["total"] + data["counts"]["broken"], "problems": problems, "bad": bad,
             "warn": len(problems) - bad, "ok": not problems, "checked_at": time.time()}
@@ -464,7 +462,7 @@ def _find_mod(ctx, folder_name: str):
     for row in data["mods"]:
         if row["folder"] == folder_name:
             return data, row
-    raise ApiError("Такого мода нет в списке: обновите страницу.", status=404)
+    raise ApiError(Msg('There is no such mod in the list: reload the page.'), status=404)
 
 
 def set_mod_enabled(ctx, folder_name: str, enabled: bool) -> dict:
@@ -475,9 +473,9 @@ def set_mod_enabled(ctx, folder_name: str, enabled: bool) -> dict:
         try:
             tool.set_enabled_in_manifest(row["manifest"], bool(enabled))
         except tool.ModsError as err:
-            raise ApiError(f"mod.json не записан: {err}", status=500) from None
+            raise ApiError(tr('mod.json was not written: {0}', (err)), status=500) from None
         except OSError as err:
-            raise ApiError(f"mod.json не записан: {_os_error(err)}", status=500) from None
+            raise ApiError(tr('mod.json was not written: {0}', (_os_error(err))), status=500) from None
     ctx.changed("library")
     _data, row = _find_mod(ctx, folder_name)
     return row
@@ -485,12 +483,15 @@ def set_mod_enabled(ctx, folder_name: str, enabled: bool) -> dict:
 
 def read_doc(ctx, key: str) -> dict:
     relative, title = DOCS[key]
-    path = os.path.join(ctx.repo, *relative.split("/"))
+    # the guides are the launcher's own documents: beside it first, then in the active runtime's checkout
+    places = [getattr(ctx, "app_root", None) or ctx.repo, ctx.repo]
+    path = next((p for p in (os.path.join(place, *relative.split("/")) for place in places) if os.path.isfile(p)),
+                os.path.join(places[0], *relative.split("/")))
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read(512 * 1024)
     except OSError as err:
-        raise ApiError(f"Руководство не найдено ({relative}): {_os_error(err)}", status=404) from None
+        raise ApiError(tr('Guide not found ({0}): {1}', (relative), (_os_error(err))), status=404) from None
     return {"doc": key, "title": title, "file": relative, "text": text}
 
 
@@ -506,7 +507,7 @@ def _scan(tool, root: str) -> list:
     try:
         return tool.scan(root)
     except OSError as err:
-        raise ApiError(f"Папку сохранений не прочитать: {_os_error(err)}", status=500) from None
+        raise ApiError(tr('The saves folder cannot be read: {0}', (_os_error(err))), status=500) from None
 
 
 def container_id(c) -> str:
@@ -517,16 +518,16 @@ def _find_container(tool, root: str, ident: str):
     for c in _scan(tool, root):
         if container_id(c) == ident:
             return c
-    raise ApiError("Такого сохранения уже нет: обновите список.", status=404)
+    raise ApiError(Msg('This save no longer exists: refresh the list.'), status=404)
 
 
 def _find_blob(c, index: int):
     for blob in c.blobs:
         if blob.index == index:
             if not os.path.isfile(blob.path):
-                raise ApiError(f"Файла блока «{blob.name}» нет на диске.", status=404)
+                raise ApiError(tr('The file of block "{0}" is not on disk.', (blob.name)), status=404)
             return blob
-    raise ApiError("В этом сохранении нет такого блока: обновите список.", status=404)
+    raise ApiError(Msg('This save has no such block: refresh the list.'), status=404)
 
 
 def _blob_info(tool, blob) -> dict | None:
@@ -554,20 +555,14 @@ def _blob_info(tool, blob) -> dict | None:
 def explain(info: dict) -> str:
     """tools/leonida_saves.explain in Russian (docs/launcher.md, "Saves: what the bytes are")."""
     if info.get("kind") == "asav" and info.get("packed"):
-        return (f"Тело сохранения упаковано (энтропия {info.get('payload_entropy', info['entropy']):.2f} из 8): "
-                "сжато или зашифровано, и лаунчер не пытается его раскодировать. Правка не поддерживается; "
-                "резервная копия, восстановление, дублирование и экспорт работают.")
+        return (tr('The save body is packed (entropy {0:.2f} of 8): compressed or encrypted, and the launcher does not try to decode it. Editing is not supported; backup, restore, duplication and export work.', (info.get('payload_entropy', info['entropy']))))
     if info.get("kind") == "asav":
-        return (f"Открытый контейнер ASAV (вид {info.get('asav_kind')}). В его заголовке контрольная сумма, "
-                "алгоритм которой не известен (docs/saves.md), поэтому значения здесь не правятся: экспортируйте "
-                "блок, измените его своим инструментом и импортируйте — будет сделана резервная копия и записана "
-                "новая версия.")
+        return (tr('An open ASAV container (kind {0}). Its header has a checksum with an unknown algorithm (docs/saves.md), so values are not edited here: export the block, change it with your own tool and import it — a backup will be made and a new version written.', (info.get('asav_kind'))))
     if info.get("packed"):
-        return (f"Байты похожи на сжатые или зашифрованные (энтропия {info['entropy']:.2f} из 8). Правка не "
-                "поддерживается.")
+        return (tr('The bytes look compressed or encrypted (entropy {0:.2f} of 8). Editing is not supported.', (info['entropy'])))
     if info.get("kind") == "text":
-        return "Текстовый блок. Просмотр только для чтения; экспорт и импорт заменяют блок целиком."
-    return "Формат не известен. Просмотр только для чтения; экспорт и импорт заменяют блок целиком."
+        return Msg('A text block. View only; export and import replace the whole block.')
+    return Msg('Unknown format. View only; export and import replace the whole block.')
 
 
 def _container_row(tool, c) -> dict:
@@ -589,15 +584,15 @@ def _container_row(tool, c) -> dict:
                       "entropy": info.get("entropy") if info else None,
                       "payload_entropy": info.get("payload_entropy") if info else None})
     if c.problem:
-        status, note = "broken", f"Не читается: {_PROBLEMS.get(c.problem, c.problem)}."
+        status, note = "broken", tr('Cannot be read: {0}.', (_PROBLEMS.get(c.problem, c.problem)))
     elif missing:
-        status, note = "broken", "Нет файла блока: " + ", ".join(missing) + "."
+        status, note = "broken", Msg('No block file: ') + ", ".join(missing) + "."
     elif packed:
-        status, note = "packed", "Упаковано (сжато или зашифровано): правка не поддерживается."
+        status, note = "packed", Msg('Packed (compressed or encrypted): editing is not supported.')
     elif plain_asav:
-        status, note = "plain", "Открытый формат ASAV."
+        status, note = "plain", Msg('Open ASAV format.')
     else:
-        status, note = "unknown", "Формат не известен."
+        status, note = "unknown", Msg('Unknown format.')
     return {"id": container_id(c), "name": c.name or None, "display": c.display or None, "folder": c.folder,
             "user": c.user, "config": c.config, "version": c.version or None, "highest": c.highest or None,
             "size": c.size, "modified": c.modified or None, "blobs": blobs, "status": status, "note": note}
@@ -633,7 +628,7 @@ def _backup_rows(tool, backups: str) -> list[dict]:
         except tool.SaveError as err:
             row["error"] = _save_error(err)
         except OSError as err:
-            row["error"] = f"Не читается: {_os_error(err)}"
+            row["error"] = tr('Cannot be read: {0}', (_os_error(err)))
         rows.append(row)
     return rows
 
@@ -665,43 +660,43 @@ def _find_backup(tool, backups: str, name: str) -> str:
     for path in tool.list_backups(backups):
         if os.path.basename(path) == name:
             return path
-    raise ApiError("Такой резервной копии нет: обновите список.", status=404)
+    raise ApiError(Msg('There is no such backup: refresh the list.'), status=404)
 
 
 def check_copy_name(tool, name: str) -> None:
     """The name of a duplicate: the runtime's rule for container names (valid_container_name) and, on top of it, no
     separators, no "..", no leading dot and no Windows device name."""
     if not name:
-        raise ApiError("Введите имя копии.")
+        raise ApiError(Msg('Enter a name for the copy.'))
     if "/" in name or "\\" in name:
-        raise ApiError("В имени копии не может быть «/» и «\\».")
+        raise ApiError(Msg('The copy name cannot contain "/" or "\\".'))
     if ".." in name:
-        raise ApiError("В имени копии не может быть «..».")
+        raise ApiError(Msg('The copy name cannot contain "..".'))
     if name.startswith(".") or name.endswith("."):
-        raise ApiError("Имя копии не может начинаться или кончаться точкой.")
+        raise ApiError(Msg('The copy name cannot start or end with a period.'))
     if name.split(".", 1)[0].upper() in RESERVED:
-        raise ApiError(f"Имя «{name}» зарезервировано Windows: выберите другое.")
+        raise ApiError(tr('The name "{0}" is reserved by Windows: choose another.', (name)))
     if not tool.valid_container_name(name):
-        raise ApiError("Имя копии: латинские буквы, цифры, «_», «.» и «-», без пробелов, не длиннее 256 символов.")
+        raise ApiError(Msg('Copy name: Latin letters, digits, "_", "." and "-", no spaces, no longer than 256 characters.'))
 
 
 def start_backup(ctx, ident: str = "") -> dict:
     """A ZIP of one container (by id) or of all of them in <data>\\save-backups, as a job."""
     tool, _data, root, backups = _save_paths(ctx)
-    _refuse_while_running(ctx, "сделать резервную копию сохранений")
+    _refuse_while_running(ctx, Msg('back up the saves'))
     if ident:
         chosen = [_find_container(tool, root, ident)]
-        title = f"Резервная копия «{chosen[0].name or chosen[0].folder}»"
+        title = tr('Backup "{0}"', (chosen[0].name or chosen[0].folder))
     else:
         chosen = None
         if not _scan(tool, root):
-            raise ApiError("Сохранений нет: копировать нечего.", status=404)
-        title = "Резервная копия всех сохранений"
+            raise ApiError(Msg('No saves: nothing to copy.'), status=404)
+        title = Msg('Backup of all saves')
 
     def work(progress):
-        progress(None, None, "Упаковка в ZIP…")
+        progress(None, None, Msg('Packing into ZIP…'))
         with _saves_exclusive():
-            _refuse_while_running(ctx, "сделать резервную копию сохранений")
+            _refuse_while_running(ctx, Msg('back up the saves'))
             containers = chosen if chosen is not None else _scan(tool, root)
             label = _label(containers[0].name or containers[0].folder) if chosen is not None else ""
             try:
@@ -709,9 +704,9 @@ def start_backup(ctx, ident: str = "") -> dict:
             except tool.SaveError as err:
                 raise ApiError(_save_error(err), status=409) from None
             except OSError as err:
-                raise ApiError(f"Резервная копия не записана: {_os_error(err)}", status=500) from None
+                raise ApiError(tr('The backup was not written: {0}', (_os_error(err))), status=500) from None
         ctx.changed("library")
-        progress(1, 1, f"Записано: {os.path.basename(path)}")
+        progress(1, 1, tr('Written: {0}', (os.path.basename(path))))
         return {"backup": os.path.basename(path), "size": os.path.getsize(path), "containers": len(containers)}
 
     return {"job": ctx.jobs.start(JOB_NAME, work, title=title)}
@@ -720,65 +715,64 @@ def start_backup(ctx, ident: str = "") -> dict:
 def start_restore(ctx, name: str) -> dict:
     """Puts the containers of a listed backup back (the current saves are backed up first), as a job."""
     tool, _data, root, backups = _save_paths(ctx)
-    _refuse_while_running(ctx, "восстановить сохранения")
+    _refuse_while_running(ctx, Msg('restore the saves'))
     path = _find_backup(tool, backups, name)
     try:
         prefixes = sorted(tool.zip_containers(path))
     except tool.SaveError as err:
         raise ApiError(_save_error(err), status=400) from None
     except OSError as err:
-        raise ApiError(f"Копия не читается: {_os_error(err)}", status=500) from None
+        raise ApiError(tr('The backup cannot be read: {0}', (_os_error(err))), status=500) from None
     names = [_folder_label(p.rsplit("/", 1)[-1]) for p in prefixes]
 
     def work(progress):
-        progress(None, None, "Копия текущих сохранений и восстановление…")
+        progress(None, None, Msg('Copying the current saves and restoring…'))
         with _saves_exclusive():
-            _refuse_while_running(ctx, "восстановить сохранения")
+            _refuse_while_running(ctx, Msg('restore the saves'))
             try:
                 before = tool.restore(root, backups, path)
             except tool.SaveError as err:
                 raise ApiError(_save_error(err), status=409) from None
             except OSError as err:
-                raise ApiError(f"Восстановление прервано: {_os_error(err)}. Сохранения до него лежат в "
-                               "save-backups (копия before-restore).", status=500) from None
+                raise ApiError(tr('The restore was interrupted: {0}. The saves from before it are in save-backups (the before-restore copy).', (_os_error(err))), status=500) from None
         ctx.changed("library")
-        progress(1, 1, "Восстановлено: " + ", ".join(names[:3]) + (" и другие" if len(names) > 3 else ""))
+        progress(1, 1, Msg('Restored: ') + ", ".join(names[:3]) + (Msg(' and others') if len(names) > 3 else ""))
         return {"restored": names, "before": os.path.basename(before) if before else ""}
 
-    job = ctx.jobs.start(JOB_NAME, work, title=f"Восстановление из «{name}»")
+    job = ctx.jobs.start(JOB_NAME, work, title=tr('Restore from "{0}"', (name)))
     return {"job": job, "containers": names}
 
 
 def duplicate(ctx, ident: str, new_name: str) -> dict:
     tool, _data, root, _backups = _save_paths(ctx)
     check_copy_name(tool, new_name)
-    _refuse_while_running(ctx, "дублировать сохранение")
+    _refuse_while_running(ctx, Msg('duplicate a save'))
     with _saves_exclusive():
         found = _scan(tool, root)
         source = next((c for c in found if container_id(c) == ident), None)
         if source is None:
-            raise ApiError("Такого сохранения уже нет: обновите список.", status=404)
+            raise ApiError(Msg('This save no longer exists: refresh the list.'), status=404)
         if any(c.name == new_name and c.user == source.user and c.config == source.config for c in found):
-            raise ApiError(f"Сохранение с именем «{new_name}» уже есть.", status=409)
+            raise ApiError(tr('A save named "{0}" already exists.', (new_name)), status=409)
         try:
             target = tool.duplicate(root, source, new_name)
         except tool.SaveError as err:
             raise ApiError(_save_error(err), status=409) from None
         except OSError as err:
-            raise ApiError(f"Копия не записана: {_os_error(err)}", status=500) from None
+            raise ApiError(tr('The copy was not written: {0}', (_os_error(err))), status=500) from None
     ctx.changed("library")
     return {"id": f"{source.user}/{source.config}/{os.path.basename(target)}", "name": new_name}
 
 
 def delete(ctx, ident: str) -> dict:
     tool, data, root, backups = _save_paths(ctx)
-    _refuse_while_running(ctx, "удалить сохранение")
+    _refuse_while_running(ctx, Msg('delete a save'))
     with _saves_exclusive():
         c = _find_container(tool, root, ident)
         try:
             moved = tool.delete(c, backups)
         except OSError as err:
-            raise ApiError(f"Сохранение не перемещено: {_os_error(err)}", status=500) from None
+            raise ApiError(tr('The save was not moved: {0}', (_os_error(err))), status=500) from None
     ctx.changed("library")
     return {"name": c.name or c.folder, "moved_to": os.path.relpath(moved, data)}
 
@@ -793,7 +787,7 @@ def view_blob(ctx, ident: str, index: int) -> dict:
             data = f.read(VIEW_LIMIT)
             whole = not f.read(1)
     except OSError as err:
-        raise ApiError(f"Блок не читается: {_os_error(err)}", status=500) from None
+        raise ApiError(tr('The block cannot be read: {0}', (_os_error(err))), status=500) from None
     info = tool.describe(data)
     info["size"] = os.path.getsize(blob.path)
     fields = {key: info.get(key) for key in ("version", "asav_kind", "mode", "payload_offset", "time", "title", "slot")
@@ -812,40 +806,40 @@ def _download_name(text: str) -> str:
 
 def export_blob(ctx, ident: str, index: int) -> dict:
     tool, _data, root, _backups = _save_paths(ctx)
-    _refuse_while_running(ctx, "экспортировать блок сохранения")
+    _refuse_while_running(ctx, Msg('export a save block'))
     c = _find_container(tool, root, ident)
     blob = _find_blob(c, index)
-    target = ctx.pick_file("Куда сохранить блок сохранения", os.path.expanduser("~"),
-                           (("Блок сохранения", "*.bin"), ("Все файлы", "*.*")), save=True,
+    target = ctx.pick_file(Msg('Where to save the save block'), os.path.expanduser("~"),
+                           ((Msg('Save block'), "*.bin"), (Msg('All files'), "*.*")), save=True,
                            name=_download_name(f"{c.name or c.folder}-{blob.name}.bin"))
     if not target:
         return {"cancelled": True}
     if _inside(target, root):
-        raise ApiError("Выберите место вне папки сохранений: туда лаунчер не пишет.")
-    _refuse_while_running(ctx, "экспортировать блок сохранения")
+        raise ApiError(Msg('Choose a place outside the saves folder: the launcher does not write there.'))
+    _refuse_while_running(ctx, Msg('export a save block'))
     try:
         tool.export_blob(blob, target)
     except OSError as err:
-        raise ApiError(f"Блок не сохранён: {_os_error(err)}", status=500) from None
+        raise ApiError(tr('The block was not saved: {0}', (_os_error(err))), status=500) from None
     return {"saved": target, "size": blob.size}
 
 
 def import_blob(ctx, ident: str, index: int) -> dict:
     tool, _data, root, backups = _save_paths(ctx)
-    _refuse_while_running(ctx, "импортировать блок сохранения")
+    _refuse_while_running(ctx, Msg('import a save block'))
     c = _find_container(tool, root, ident)
     blob = _find_blob(c, index)
-    source = ctx.pick_file(f"Файл для блока «{blob.name}»", os.path.expanduser("~"),
-                           (("Блок сохранения", "*.bin"), ("Все файлы", "*.*")))
+    source = ctx.pick_file(tr('File for block "{0}"', (blob.name)), os.path.expanduser("~"),
+                           ((Msg('Save block'), "*.bin"), (Msg('All files'), "*.*")))
     if not source:
         return {"cancelled": True}
     try:
         size = os.path.getsize(source)
     except OSError as err:
-        raise ApiError(f"Файл не читается: {_os_error(err)}", status=400) from None
+        raise ApiError(tr('The file cannot be read: {0}', (_os_error(err))), status=400) from None
     if size > IMPORT_LIMIT:
-        raise ApiError("Файл больше 256 МБ: это не блок сохранения.")
-    _refuse_while_running(ctx, "импортировать блок сохранения")
+        raise ApiError(Msg('The file is larger than 256 MB: it is not a save block.'))
+    _refuse_while_running(ctx, Msg('import a save block'))
     with _saves_exclusive():
         c = _find_container(tool, root, ident)
         blob = _find_blob(c, index)
@@ -855,7 +849,7 @@ def import_blob(ctx, ident: str, index: int) -> dict:
         except tool.SaveError as err:
             raise ApiError(_save_error(err), status=409) from None
         except OSError as err:
-            raise ApiError(f"Блок не заменён: {_os_error(err)}", status=500) from None
+            raise ApiError(tr('The block was not replaced: {0}', (_os_error(err))), status=500) from None
     ctx.changed("library")
     return {"version": number, "backup": os.path.basename(saved), "size": size, "size_changed": size != old_size}
 
@@ -874,7 +868,7 @@ def routes(ctx) -> dict:
         folder = mods_folder(ctx)
         if name:
             if name not in _mod_folders(folder):
-                raise ApiError("Такого мода нет в списке: обновите страницу.", status=404)
+                raise ApiError(Msg('There is no such mod in the list: reload the page.'), status=404)
             return ctx.open_folder(os.path.join(folder, name))
         return ctx.open_folder(folder)
 
@@ -887,7 +881,7 @@ def routes(ctx) -> dict:
     def saves_restore(body):
         name = common.arg_str(body, "name", max_len=260)
         if body.get("confirm") is not True:
-            raise ApiError("Восстановление нужно подтвердить: текущие такие же сохранения будут заменены.")
+            raise ApiError(Msg('The restore must be confirmed: the current saves with the same names will be replaced.'))
         return start_restore(ctx, name)
 
     def saves_duplicate(body):
@@ -896,7 +890,7 @@ def routes(ctx) -> dict:
     def saves_delete(body):
         ident = common.arg_str(body, "id", max_len=600)
         if body.get("confirm") is not True:
-            raise ApiError("Удаление нужно подтвердить.")
+            raise ApiError(Msg('The deletion must be confirmed.'))
         return delete(ctx, ident)
 
     def saves_blob(query):
@@ -909,14 +903,14 @@ def routes(ctx) -> dict:
         ident = common.arg_str(body, "id", max_len=600)
         index = common.arg_int(body, "index", lo=0, hi=9999)
         if body.get("confirm") is not True:
-            raise ApiError("Замену блока нужно подтвердить.")
+            raise ApiError(Msg('The block replacement must be confirmed.'))
         return import_blob(ctx, ident, index)
 
     def saves_open(body):
         _tool_module, _data, root, backups = _save_paths(ctx)
         if common.arg_choice(body, "what", ("backups", "saves"), "backups") == "saves":
             if not os.path.isdir(root):
-                raise ApiError("Папки сохранений ещё нет: она появится, когда игра сохранится в первый раз.",
+                raise ApiError(Msg('There is no saves folder yet: it will appear when the game saves for the first time.'),
                                status=404)
             return ctx.open_folder(root)
         return ctx.open_folder(backups)

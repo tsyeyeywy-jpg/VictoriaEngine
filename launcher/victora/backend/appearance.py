@@ -45,17 +45,18 @@ def _common():
 
 common = _common()
 ApiError = common.ApiError
+Msg, tr, pl = common.Msg, common.tr, common.pl
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PREFS_FILE = "appearance"
 
 ACCENTS = ("violet", "pink", "cyan", "green", "orange", "gold", "red", "blue")
-ACCENT_NAMES = {"violet": "Фиолетовый", "pink": "Розовый", "cyan": "Бирюзовый", "green": "Зелёный",
-                "orange": "Оранжевый", "gold": "Золотой", "red": "Красный", "blue": "Синий"}
+ACCENT_NAMES = {"violet": Msg('Purple'), "pink": Msg('Pink'), "cyan": Msg('Turquoise'), "green": Msg('Green'),
+                "orange": Msg('Orange'), "gold": Msg('Gold'), "red": Msg('Red'), "blue": Msg('Blue')}
 # What the user picks; state() turns it into the shell's {background, background_url}.
 BACKGROUNDS = ("banner", "glow", "dusk", "plain", "picture")
-BACKGROUND_NAMES = {"banner": "Баннер VICTORA", "glow": "Сумеречное свечение", "dusk": "Закат",
-                    "plain": "Тёмный фон", "picture": "Своя картинка"}
+BACKGROUND_NAMES = {"banner": Msg('VICTORA banner'), "glow": Msg('Twilight glow'), "dusk": Msg('Sunset'),
+                    "plain": Msg('Dark background'), "picture": Msg('Your own picture')}
 BANNER_URL = "/img/banner.svg"          # ART's own drawing, served from web/img
 PICTURE_URL = "/media/appearance/background"
 UI_SCALES = (0.9, 1.0, 1.1, 1.25, 1.5)  # the shell accepts 0.8..1.5 (--ui-scale)
@@ -68,38 +69,29 @@ DEFAULTS: dict = {
     "ui_scale": 1.0,
     "compact": False,           # the rail as icons only at any width (the shell: html[data-rail="compact"])
     "notify_shaders": True,     # a message in the launcher when a long shader compile of a start has ended
+    "language": "en",           # the interface's language (backend/i18n.py LANGUAGES); English by default
 }
 
 # The checks of launcher/serve.py (sniff, picture_type): a picture is a PNG, JPEG or WebP by its first bytes, under
 # 40 MB, with a picture's name. Nothing else is ever served as the background.
 MAX_PICTURE = 40 * 1024 * 1024
 PICTURE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
-PICTURE_KINDS = (("Картинки", "*.png *.jpg *.jpeg *.webp"),)
+PICTURE_KINDS = ((Msg('Pictures'), "*.png *.jpg *.jpeg *.webp"),)
 
 FOLDERS = ("game_dir", "data_dir", "mods_dir")
-FOLDER_TITLES = {"game_dir": "Папка игры", "data_dir": "Папка данных", "mods_dir": "Папка модов"}
+FOLDER_TITLES = {"game_dir": Msg('Game folder'), "data_dir": Msg('Data folder'), "mods_dir": Msg('Mods folder')}
 DLSS_DLL = os.path.join("d3d12", "nvidia-sdk", "DLSS", "lib", "Windows_x86_64", "rel", "nvngx_dlss.dll")
 BUILDS = ("play", "diag")
 
-UNOFFICIAL = ("VICTORA Engine Launcher — неофициальный проект сообщества. Он не связан с издателем игры, не одобрен "
-              "и не поддерживается им. Названия игры и платформ встречаются здесь только как текст: чтобы сказать, "
-              "с чем работает лаунчер.")
+UNOFFICIAL = (Msg("VICTORA Engine Launcher is an unofficial community project. It is not affiliated with, endorsed or supported by the game's publisher. The names of the game and platforms appear here only as text: to say what the launcher works with."))
 WHAT_IT_IS = [
-    "Лаунчер запускает вашу собственную копию игры для Xbox Series на этом ПК через рантайм Leonida Continued "
-    "(слой совместимости, d3d12): выбирает настройки, показывает ход подготовки и замеры, хранит моды и "
-    "сохранения.",
-    "В лаунчере и в репозитории нет ни одного файла игры: ни архивов, ни исполняемых файлов, ни шейдеров, ни "
-    "текстур. Игру вы указываете сами — папку со своей копией.",
-    "Лаунчер ничего не скачивает и не обращается в интернет: ни обновлений, ни учётных записей, ни облака, ни "
-    "телеметрии. Единственное исключение — файлы DLSS с GitHub NVIDIA, и только по вашей кнопке на странице "
-    "«Инструменты» после подтверждения.",
-    "Сервер лаунчера слушает только 127.0.0.1: он отвечает только запросам с этого ПК, несущим токен этого "
-    "запуска, а запросы с других сайтов отклоняет.",
+    Msg('The launcher runs your own copy of the Xbox Series game on this PC through the Leonida Continued runtime (a compatibility layer, d3d12): it chooses settings, shows preparation progress and measurements, keeps mods and saves.'),
+    Msg('There is not a single game file in the launcher or the repository: no archives, no executables, no shaders, no textures. You point to the game yourself — the folder with your copy.'),
+    Msg('The launcher downloads nothing and does not go online: no updates, no accounts, no cloud, no telemetry. The only exception is the DLSS files from NVIDIA\'s GitHub, and only with your button on the "Tools" page after confirmation.'),
+    Msg("The launcher's server listens only on 127.0.0.1: it answers only requests from this PC that carry this run's token, and rejects requests from other sites."),
 ]
 LICENCE_ID = "GPL-3.0-or-later"
-LICENCE_NOTICE = ("Лаунчер — часть Leonida Continued и распространяется на условиях GNU General Public License "
-                  "версии 3 или (по вашему выбору) любой более поздней версии. Программа поставляется без каких-либо "
-                  "гарантий. Полный текст лицензии — в файле LICENSE в корне репозитория.")
+LICENCE_NOTICE = (Msg('The launcher is part of Leonida Continued and is distributed under the GNU General Public License version 3 or (at your option) any later version. The program comes with no warranty of any kind. The full license text is in the LICENSE file at the repository root.'))
 
 _lock = threading.RLock()
 _facts_cache: dict = {}
@@ -132,6 +124,8 @@ def normalise(data: object) -> dict:
     for key in ("compact", "notify_shaders"):
         if isinstance(data.get(key), bool):
             prefs[key] = data[key]
+    if isinstance(data.get("language"), str) and data["language"] in common.LANGUAGES:
+        prefs["language"] = data["language"]
     if prefs["background"] == "picture" and not prefs["picture"]:
         prefs["background"] = DEFAULTS["background"]
     return prefs
@@ -169,25 +163,25 @@ def picture_type(path: str) -> str | None:
 def picture_check(path: str) -> tuple[str | None, str]:
     """(type, "") for a usable picture; (None, why) in Russian otherwise."""
     if not path:
-        return None, "Картинка не выбрана."
+        return None, Msg('No picture chosen.')
     if os.path.splitext(path)[1].lower() not in PICTURE_EXTENSIONS:
-        return None, "Подходят только файлы PNG, JPEG и WebP."
+        return None, Msg('Only PNG, JPEG and WebP files are accepted.')
     try:
         size = os.path.getsize(path)
     except OSError:
-        return None, "Файла картинки больше нет на месте."
+        return None, Msg('The picture file is no longer there.')
     if size <= 0:
-        return None, "Файл картинки пуст."
+        return None, Msg('The picture file is empty.')
     if size > MAX_PICTURE:
-        return None, f"Картинка больше {MAX_PICTURE // (1024 * 1024)} МБ."
+        return None, tr('The picture is larger than {0} MB.', (MAX_PICTURE // (1024 * 1024)))
     try:
         with open(path, "rb") as f:
             head = f.read(12)
     except OSError as err:
-        return None, f"Картинку не прочитать: {err.strerror or err}"
+        return None, tr('The picture cannot be read: {0}', (err.strerror or err))
     kind = sniff(head)
     if kind is None:
-        return None, "Внутри файла не PNG, JPEG или WebP, хотя имя говорит иначе."
+        return None, Msg('The file contains no PNG, JPEG or WebP, although its name says otherwise.')
     return kind, ""
 
 
@@ -239,6 +233,7 @@ def prefs_answer(ctx, prefs: dict | None = None) -> dict:
             "accents": [{"id": a, "name": ACCENT_NAMES[a]} for a in ACCENTS],
             "backgrounds": [{"id": b, "name": BACKGROUND_NAMES[b]} for b in BACKGROUNDS],
             "ui_scales": list(UI_SCALES),
+            "languages": [{"id": code, "name": name} for code, name in common.LANGUAGES.items()],
             "can_pick": bool(ctx.can_run)}
 
 
@@ -258,26 +253,30 @@ def set_prefs(ctx, body: dict) -> dict:
         scale = common.arg_float(body, "ui_scale", lo=0.8, hi=1.5)
         nearest = min(UI_SCALES, key=lambda s: abs(s - scale))
         if abs(nearest - scale) > 1e-6:
-            raise ApiError("Масштаб интерфейса: такого значения нет. Возможные: "
+            raise ApiError(Msg('Interface scale: no such value. Possible: ')
                            + ", ".join(f"{round(s * 100)} %" for s in UI_SCALES) + ".")
         changes["ui_scale"] = nearest
     for key in ("compact", "notify_shaders"):
         if key in body:
             changes[key] = common.arg_bool(body, key)
+    if "language" in body:
+        changes["language"] = common.arg_choice(body, "language", tuple(common.LANGUAGES))
     if not changes:
-        raise ApiError("Нечего менять: в запросе нет ни одной настройки внешнего вида.")
+        raise ApiError(Msg('Nothing to change: the request has no appearance settings.'))
 
     def change(data: dict) -> dict:
         prefs = normalise(data)
         if changes.get("background") == "picture" and not picture_type(prefs["picture"]):
-            raise ApiError("Сначала выберите картинку: кнопка «Выбрать картинку».", status=409)
+            raise ApiError(Msg('Choose a picture first: the "Choose picture" button.'), status=409)
         prefs.update(changes)
         return normalise(prefs)
 
     with _lock:
         prefs = ctx.update_json(PREFS_FILE, {}, change)
+    prefs = normalise(prefs)
+    common.set_language(prefs["language"])
     ctx.changed("appearance")
-    return prefs_answer(ctx, normalise(prefs))
+    return prefs_answer(ctx, prefs)
 
 
 def set_picture(ctx, path: str) -> dict:
@@ -286,7 +285,7 @@ def set_picture(ctx, path: str) -> dict:
     path = os.path.abspath(path)
     kind, problem = picture_check(path)
     if kind is None:
-        raise ApiError(f"Эта картинка не подходит: {problem}")
+        raise ApiError(tr('This picture does not fit: {0}', (problem)))
 
     def change(data: dict) -> dict:
         prefs = normalise(data)
@@ -295,8 +294,10 @@ def set_picture(ctx, path: str) -> dict:
 
     with _lock:
         prefs = ctx.update_json(PREFS_FILE, {}, change)
+    prefs = normalise(prefs)
+    common.set_language(prefs["language"])
     ctx.changed("appearance")
-    return prefs_answer(ctx, normalise(prefs))
+    return prefs_answer(ctx, prefs)
 
 
 def forget_picture(ctx) -> dict:
@@ -309,8 +310,10 @@ def forget_picture(ctx) -> dict:
 
     with _lock:
         prefs = ctx.update_json(PREFS_FILE, {}, change)
+    prefs = normalise(prefs)
+    common.set_language(prefs["language"])
     ctx.changed("appearance")
-    return prefs_answer(ctx, normalise(prefs))
+    return prefs_answer(ctx, prefs)
 
 
 def reset_prefs(ctx) -> dict:
@@ -329,11 +332,11 @@ def _writable(path: str) -> bool:
 def game_dir_problem(core, path: str) -> str:
     """Why `path` is not a game folder ("" when it is): the folder must hold game_scarlett_master.exe."""
     if not path:
-        return "Папка игры не выбрана."
+        return Msg('The game folder is not selected.')
     if not os.path.isdir(path):
-        return "Такой папки нет."
+        return Msg('There is no such folder.')
     if not core.game_exe_present(path):
-        return f"В этой папке нет {core.EXPECTED_EXE}: выберите папку, где он лежит."
+        return tr('This folder has no {0}: choose the folder where it is.', (core.EXPECTED_EXE))
     return ""
 
 
@@ -341,7 +344,7 @@ def mods_dir_problem(path: str) -> str:
     """Why `path` cannot be chosen as the mods folder ("" when it can): it must be a folder. (A folder that is set
     and gone since is not a problem of the setting: folders() says exists: false.)"""
     if path and not os.path.isdir(path):
-        return "Такой папки нет."
+        return Msg('There is no such folder.')
     return ""
 
 
@@ -376,7 +379,7 @@ def folders(ctx) -> dict:
     mods_set = settings.get("mods_dir", "").strip()
     mods = ctx.mods_dir()
     if os.path.isdir(data):
-        data_problem = "" if _writable(data) else "В эту папку нельзя писать: выберите другую."
+        data_problem = "" if _writable(data) else Msg('This folder cannot be written to: choose another.')
     else:
         data_problem = ""
     return {
@@ -399,14 +402,14 @@ def set_folder(ctx, what: str, path: str) -> dict:
     """Keeps `path` (from the system's dialog, or "" for the default) as the folder `what` in the core's
     launcher.json, after the folder's check. ApiError with the reason otherwise; nothing is saved then."""
     if what not in FOLDERS:
-        raise ApiError("Такой папки в настройках нет.")
+        raise ApiError(Msg('There is no such folder in the settings.'))
     path = os.path.normpath(os.path.abspath(path)) if path else ""
     if what == "game_dir":
         if not path:
-            raise ApiError("Папку игры нельзя оставить пустой: выберите её.")
+            raise ApiError(Msg('The game folder cannot be left empty: choose it.'))
         problem = game_dir_problem(ctx.core, path)
     elif what == "data_dir":
-        ctx.require_no_game("сменить папку данных")
+        ctx.require_no_game(Msg('change the data folder'))
         problem = ctx.core.data_dir_problem(path) if path else ""
     else:
         problem = mods_dir_problem(path)
@@ -442,23 +445,23 @@ def _open_folder(ctx, body: dict) -> dict:
         info = folders(ctx)[what]
         path = info.get("in_use") or info.get("value")
         if not path:
-            raise ApiError("Папка игры ещё не выбрана.")
+            raise ApiError(Msg('The game folder has not been chosen yet.'))
         if what == "game_dir" and not os.path.isdir(path):
-            raise ApiError("Такой папки нет.", status=404)
+            raise ApiError(Msg('There is no such folder.'), status=404)
     return ctx.open_folder(path)
 
 
 def _confirmed_reset(ctx, body: dict) -> dict:
     """The look back to the defaults, only when the page says it asked first (confirm: true)."""
     if body.get("confirm") is not True:
-        raise ApiError("Сброс внешнего вида не подтверждён.", status=400)
+        raise ApiError(Msg('The appearance reset was not confirmed.'), status=400)
     return reset_prefs(ctx)
 
 
 def _pick_picture(ctx, _body: dict) -> dict:
     prefs = load(ctx)
     initial = os.path.dirname(prefs["picture"]) if prefs["picture"] else os.path.expanduser("~")
-    chosen = ctx.pick_file("Картинка для фона", initial, PICTURE_KINDS)
+    chosen = ctx.pick_file(Msg('Background picture'), initial, PICTURE_KINDS)
     if not chosen:
         return {"chosen": False, **prefs_answer(ctx, prefs)}
     return {"chosen": True, **set_picture(ctx, chosen)}
@@ -468,7 +471,7 @@ def _background_media(ctx, _query: dict):
     prefs = load(ctx)
     kind = picture_type(prefs["picture"]) if prefs["picture"] else None
     if kind is None:
-        raise ApiError("Картинки для фона нет.", status=404)
+        raise ApiError(Msg('There is no background picture.'), status=404)
     return common.File(prefs["picture"], kind)
 
 
@@ -648,7 +651,7 @@ def about(ctx) -> dict:
     """What the About page shows. No absolute path: everything of the checkout is named relative to it."""
     repo = _repo_facts(ctx)
     builds = runtime_builds(ctx.repo)
-    licence_present = os.path.isfile(os.path.join(ctx.repo, "LICENSE"))
+    licence_present = os.path.isfile(_licence_path(ctx))
     return {
         "launcher": {"name": common.APP_NAME, "version": VERSION,
                      "python": ".".join(str(part) for part in sys.version_info[:3]),
@@ -667,14 +670,20 @@ def about(ctx) -> dict:
     }
 
 
+def _licence_path(ctx) -> str:
+    """The launcher's LICENSE (beside it), else the active runtime checkout's."""
+    own = os.path.join(getattr(ctx, "app_root", None) or ctx.repo, "LICENSE")
+    return own if os.path.isfile(own) else os.path.join(ctx.repo, "LICENSE")
+
+
 def licence_text(ctx) -> dict:
     """The repository's LICENSE as text, for the dialog on the About page."""
-    path = os.path.join(ctx.repo, "LICENSE")
+    path = _licence_path(ctx)
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read(256 * 1024)
     except OSError:
-        raise ApiError("Файла LICENSE нет в корне репозитория.", status=404) from None
+        raise ApiError(Msg('There is no LICENSE file in the repository root.'), status=404) from None
     return {"id": LICENCE_ID, "file": "LICENSE", "text": text}
 
 
@@ -720,12 +729,12 @@ class CompileWatch:
             if busy or not run.get("fine"):
                 return None
             self.told = True
-            return {"title": "Шейдеры подготовлены", "seconds": round(seconds),
-                    "text": f"Сборка шейдеров закончена за {_duration(seconds)}. Можно играть."}
+            return {"title": Msg('Shaders prepared'), "seconds": round(seconds),
+                    "text": tr('The shader build finished in {0}. You can play.', (_duration(seconds)))}
         if busy and stage in AFTER_COMPILE:
             self.told = True
-            return {"title": "Шейдеры собраны", "seconds": round(seconds),
-                    "text": f"Сборка шейдеров заняла {_duration(seconds)}: игра запускается."}
+            return {"title": Msg('Shaders built'), "seconds": round(seconds),
+                    "text": tr('The shader build took {0}: the game is starting.', (_duration(seconds)))}
         if not busy:
             self.compile_from = None     # the start ended in its compile: the runner says how
         return None
@@ -733,7 +742,7 @@ class CompileWatch:
 
 def _duration(seconds: float) -> str:
     minutes, rest = divmod(int(round(seconds)), 60)
-    return f"{minutes} мин {rest:02d} с" if minutes else f"{rest} с"
+    return tr('{0} min {1:02d} s', (minutes), (rest)) if minutes else tr('{0} s', (rest))
 
 
 _watch_stop = threading.Event()
@@ -754,6 +763,10 @@ def _watch(ctx, stop: threading.Event) -> None:
 
 def start(ctx) -> None:
     global _watch_thread
+    # The interface's language as last chosen (English until a choice is saved; VICTORA_LANG gives the first one).
+    saved = ctx.read_json(PREFS_FILE, {})
+    if isinstance(saved, dict) and saved.get("language") in common.LANGUAGES:
+        common.set_language(saved["language"])
     _watch_stop.clear()
     _watch_thread = threading.Thread(target=_watch, args=(ctx, _watch_stop), name="victora-appearance-watch",
                                      daemon=True)

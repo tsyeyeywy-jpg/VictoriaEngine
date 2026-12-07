@@ -341,20 +341,19 @@ class Warnings(unittest.TestCase):
         memory = {"ram_total_mb": 32654, "ram_free_mb": 10240, "commit_limit_mb": 46000, "commit_free_mb": 20685}
         lines = hardware.warnings_for(core, self.base(), {}, "series-s", memory, [], None, self.programs)
         text = "\n".join(lines)
-        # The core's "commit" is said in the launcher's words (launcher_words), with the decimal comma.
-        self.assertIn("Мало свободной выделяемой памяти (ОЗУ + файл подкачки)", text)
-        self.assertNotIn("commit", text)
-        self.assertIn("20,2 ГБ", text, "the core's decimal point is written as a comma")
-        self.assertNotIn("20.2", text)
-        self.assertTrue(any(line.startswith("Файл подкачки управляется Windows") and "подтормаживания" in line
-                            and "лаунчер его не меняет" in line for line in lines))
-        programs = [line for line in lines if line.startswith("Что можно закрыть")]
+        # The core's "commit" is said in the launcher's words (launcher_words).
+        self.assertIn('Little free committable memory (RAM + page file)', text)
+        self.assertNotIn("free commit ", text)
+        self.assertIn("20.2 GB", text)
+        self.assertTrue(any(line.startswith("The page file is managed by Windows") and "hitches" in line
+                            and "the launcher does not change it" in line for line in lines))
+        programs = [line for line in lines if line.startswith('What can be closed')]
         self.assertEqual(len(programs), 1)
-        self.assertIn("msedge.exe (34 процесса) 3,2 ГБ", programs[0])
-        self.assertIn("Telegram.exe 0,8 ГБ", programs[0])
+        self.assertIn("msedge.exe (34 processes) 3.2 GB", programs[0])
+        self.assertIn("Telegram.exe 0.8 GB", programs[0])
         for left_out in ("svchost", "leonida", "tiny"):
             self.assertNotIn(left_out, programs[0])
-        self.assertIn("ничего не закрывает", programs[0])
+        self.assertIn("closes nothing", programs[0])
 
     def test_enough_memory_says_nothing(self):
         memory = {"ram_total_mb": 65536, "ram_free_mb": 40000, "commit_limit_mb": 80000, "commit_free_mb": 60000}
@@ -366,15 +365,15 @@ class Warnings(unittest.TestCase):
         memory = {"ram_total_mb": 32654, "ram_free_mb": 20000, "commit_limit_mb": 46000, "commit_free_mb": 20000}
         lines = hardware.warnings_for(core, self.base(paging=("C:\\pagefile.sys 16384 16384",)), {}, "series-s",
                                       memory, [], None, self.programs)
-        self.assertFalse(any(line.startswith("Файл подкачки управляется") for line in lines))
-        self.assertTrue(any("Мало свободной выделяемой памяти" in line for line in lines))
+        self.assertFalse(any(line.startswith("The page file is managed") for line in lines))
+        self.assertTrue(any("Little free committable memory" in line for line in lines))
 
     def test_series_x_needs_more(self):
         memory = {"ram_total_mb": 32654, "ram_free_mb": 25000, "commit_limit_mb": 53850, "commit_free_mb": 30000}
-        self.assertFalse(any("выделяемой памяти" in line for line in hardware.warnings_for(
+        self.assertFalse(any("committable memory" in line for line in hardware.warnings_for(
             core, self.base(), {}, "series-s", memory, [], None, self.programs)))
         lines = hardware.warnings_for(core, self.base(), {}, "series-x", memory, [], None, self.programs)
-        self.assertTrue(any("около 34 ГБ" in line for line in lines))
+        self.assertTrue(any("about 34 GB" in line for line in lines))
 
     def test_card_memory_and_drives_from_fresh_numbers(self):
         memory = {"ram_total_mb": 65536, "ram_free_mb": 40000, "commit_limit_mb": 80000, "commit_free_mb": 60000}
@@ -382,33 +381,33 @@ class Warnings(unittest.TestCase):
         lines = hardware.warnings_for(core, self.base(), {"data_dir": "C:\\Leonida"}, "series-s", memory, drives,
                                       7000.0, [])
         text = "\n".join(lines)
-        self.assertIn("видеопамяти", text)
-        self.assertIn("На диске C:", text)
+        self.assertIn("video memory", text)
+        self.assertIn("Drive C:", text)
 
     def test_no_facts_yet_still_checks_memory(self):
         memory = {"ram_total_mb": 16384, "ram_free_mb": 4000, "commit_limit_mb": 20000, "commit_free_mb": 9000}
         lines = hardware.warnings_for(core, None, {}, "series-s", memory, None, None, [])
-        self.assertTrue(any("Мало свободной выделяемой памяти" in line for line in lines))
-        self.assertTrue(any("Свободно всего 3,9 ГБ ОЗУ" in line for line in lines))
+        self.assertTrue(any("Little free committable memory" in line for line in lines))
+        self.assertTrue(any("Only 3.9 GB of RAM free" in line for line in lines))
         self.assertEqual(hardware.warnings_for(core, None, {}, "series-s", None, None, None, []), [])
 
     def test_the_advice_under_the_table(self):
         short = hardware.memory_advice({"ram_total_mb": 32654, "ram_free_mb": 12000, "commit_limit_mb": 46000,
                                         "commit_free_mb": 20480}, "series-s", False)
-        self.assertIn("около 27 ГБ свободной выделяемой памяти (ОЗУ плюс файл подкачки) и 17 ГБ свободной ОЗУ", short)
-        self.assertNotIn("commit", short)
-        self.assertIn("не хватает около 7,0 ГБ", short)
-        self.assertIn("ничего не закрывает", short)
+        self.assertIn("about 27 GB of free committable memory (RAM plus page file) and 17 GB of free RAM", short)
+        self.assertNotIn("free commit ", short)
+        self.assertIn("about 7.0 GB short", short)
+        self.assertIn("closes nothing", short)
         enough = hardware.memory_advice(MEMORY, "series-s", False)
-        self.assertIn("этого хватает", enough)
+        self.assertIn("that is enough", enough)
         # 16.98 GB free is shown as 17,0 and compared as such: never "не хватает около 0,0 ГБ".
         edge = hardware.memory_advice({"ram_total_mb": 32654, "ram_free_mb": 17387, "commit_limit_mb": 53850,
                                        "commit_free_mb": 32000}, "series-s", False)
-        self.assertIn("этого хватает", edge)
-        self.assertNotIn("0,0", edge)
+        self.assertIn("that is enough", edge)
+        self.assertNotIn("0.0 GB short", edge)
         running = hardware.memory_advice(MEMORY, "series-x", True)
         self.assertIn("Series X", running)
-        self.assertIn("уже с памятью запущенной игры", running)
+        self.assertIn("running game", running)
 
 
 # ---------------------------------------------------------------- processes
@@ -536,7 +535,7 @@ class Module(unittest.TestCase):
         self.assertIsNone(sample["gpu_percent"])
         self.assertEqual(sample["why"]["gpu_percent"], hardware.WHY_TEST)
         self.assertIsNone(sample["cpu_temp_c"])
-        self.assertEqual(sample["why"]["cpu_temp_c"], "нет стандартного датчика температуры процессора в Windows")
+        self.assertEqual(sample["why"]["cpu_temp_c"], 'Windows has no standard CPU temperature sensor')
         if common.WINDOWS:
             self.assertIsNotNone(sample["cpu_percent"])
             self.assertEqual(len(sample["cpu_cores"]), os.cpu_count())
@@ -572,7 +571,7 @@ class Module(unittest.TestCase):
         listed = routes[("GET", "/api/hardware/processes")]({"limit": "3"})
         self.assertLessEqual(len(listed["programs"]), 3)
         self.assertTrue(all(p["kind"] != "system" for p in listed["programs"]))
-        self.assertIn("ничего не закрывает", listed["advice"])
+        self.assertIn("closes nothing", listed["advice"])
         with self.assertRaises(common.ApiError):
             routes[("GET", "/api/hardware/processes")]({"limit": "0"})
         json.dumps(listed)
@@ -592,7 +591,7 @@ class Module(unittest.TestCase):
                 json.dump(live_status(time.time() * 1000 - 60000), f)
             sample = sampler.take()
             self.assertIsNone(sample["game"])
-            self.assertEqual(sample["why"]["game"], "Игра не запущена")
+            self.assertEqual(sample["why"]["game"], 'Game not running')
             # The runner's newer "status" event wins over an old file.
             self.ctx.bus.publish("status", live_status(time.time() * 1000, now={"fps": 30.0, "frame_ms": 33.3,
                                                                                  "scene": True, "draws": 10}))
@@ -615,12 +614,12 @@ class Recommendation(unittest.TestCase):
         self.assertEqual(hardware.recommend_for(facts("NVIDIA GeForce RTX 3060"))[0], "rtx3060")
         profile, why = hardware.recommend_for(facts("NVIDIA GeForce RTX 3060", 8.0))
         self.assertEqual(profile, "performance")
-        self.assertIn("12 ГБ", why)
+        self.assertIn("12 GB", why)
         # No measurement says which set is the lightest: the reason names the profile and what it does.
-        self.assertNotIn("лёгк", why)
-        self.assertIn("«Производительность»", why)
-        self.assertEqual([hardware.plural_ru(n, "процесс", "процесса", "процессов") for n in (1, 3, 5, 11, 21, 34)],
-                         ["процесс", "процесса", "процессов", "процессов", "процесс", "процесса"])
+        self.assertNotIn("light", why.lower())
+        self.assertIn('"Performance"', why)
+        self.assertEqual([hardware.plural_ru(n, *common.pl("process|processes")) for n in (1, 3, 5, 11, 21, 34)],
+                         ["process", "processes", "processes", "processes", "processes", "processes"])
         self.assertEqual(hardware.recommend_for(facts("AMD Radeon RX 6700 XT", 12.0))[0], "performance")
         self.assertEqual(hardware.recommend_for(None)[0], "performance")
         self.assertEqual(hardware.recommend_for({"gpus": [{"name": "Intel(R) UHD Graphics"},
