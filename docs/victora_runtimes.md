@@ -34,7 +34,12 @@ reads each file (it never runs it) and checks:
    own spelling (`--console series-s`, `-SeriesS`, `--console=series-x`, …), the settings they set (`set "X=…"`,
    `$env:X = '…'`; commented lines are not settings), the settings they clear, the folder they start in, the options
    file they read (`key = value`), the arguments for the game after `--`, and the game folder they read
-   (`game-dir.txt`).
+   (`game-dir.txt`, also through `set /p X=<game-dir.txt` in a `.cmd`). A package that was never set up (its
+   `configure.cmd` not run yet, so no `game-dir.txt`) is read as one that was: its starter's check for that file
+   holds, because the launcher passes its own game folder in its place.
+5. **Its consoles.** A package whose starters cover one console only, through a switch of the script they call
+   (`series-s.cmd` → `bin\launch.ps1 -SeriesS`), gets the other console from that script without the switch, as the
+   package's own `series-x.cmd` would start it. This is named under the runtime.
 
 The launch is then the one the package's own starter makes: the same program, the same arguments in the same order,
 the same settings, the same folder, with two differences that are always said: the game folder is the launcher's
@@ -68,7 +73,8 @@ launcher's; the file is not changed.
 In **Settings → Runtime**:
 
 - **Add folder…** — a package (Leonida, LARP, a fork), a Leonida or VIctory checkout, or a folder that holds a runtime
-  `.exe`.
+  `.exe`. When the folder holds none in a layout of its own, its folders one level down are looked at (the folder a
+  ZIP was extracted into, or a package that keeps its runtime in `Launcher\` beside `Game\`).
 - **Add executable…** — the runtime `.exe` itself. When a starter of its package runs it, the whole package is added.
 - **Scan a folder…** — looks in a folder you choose (packages five levels down; a package's executable may sit in its
   `bin\` or `target\<build>\`).

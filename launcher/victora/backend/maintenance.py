@@ -315,6 +315,17 @@ def runtime_dir(ctx) -> str:
     return os.path.join(ctx.repo, "d3d12")
 
 
+def build_script(ctx) -> str:
+    """d3d12\\scripts\\build-nvidia.ps1 of the Leonida checkout the launcher points at (the active runtime's)."""
+    return os.path.join(runtime_dir(ctx), "scripts", "build-nvidia.ps1")
+
+
+def can_build(ctx) -> bool:
+    """Whether there is a Leonida checkout to build: the active runtime is one, with its build script. Without one
+    (another runtime, or none chosen) the launcher's own folder has nothing to build."""
+    return os.path.isfile(build_script(ctx))
+
+
 def folders(ctx) -> dict:
     """The folders the pages may show and open, by id: {id: {label, path, hint}}. The only paths "open" knows."""
     core = ctx.core
@@ -1256,6 +1267,9 @@ def action_command(ctx, action: str) -> list[str]:
         return list(config.play_command(ctx, prepare_only=True))
     if not common.WINDOWS:
         raise ApiError(Msg('This command exists only on Windows (see docs/linux.md).'), status=400)
+    if action in ("build", "build-play") and not can_build(ctx):
+        raise ApiError(Msg('There is no Leonida checkout to build: the active runtime is not one. Choose the folder of a Leonida checkout in Settings → Runtime; its leonida.exe is built there.'),
+                       status=409, stage="runtime")
     if action == "build":
         return core.tool_command("build", ctx.repo)
     if action == "build-play":
@@ -2280,6 +2294,7 @@ def overview(ctx, query: dict) -> dict:
         "cache": _public_scan(scan) if scan else saved.get("cache"),
         "cache_folder": ctx.core.cache_dir(ctx.settings()),
         "builds": [build_info(ctx, "diag"), build_info(ctx, "play")],
+        "can_build": can_build(ctx),
         "dlss": dlss_files(ctx),
         "profile": profile,
         "config_error": config_error,

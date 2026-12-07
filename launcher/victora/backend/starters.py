@@ -39,6 +39,9 @@ MAX_TEXT = 256 * 1024             # a starter or a file it reads is a few KB; a 
 MAX_DEPTH = 4                     # cmd -> cmd -> ps1 ...
 STEPS = 20000                     # statements evaluated in one script at most (loops are not unrolled)
 STARTER_EXTS = (".cmd", ".bat")
+# The file a package's configure step writes the game's folder into (game-dir.txt, game_path.txt, gamedir.txt...).
+GAME_DIR_FILE_RX = re.compile(r"game[-_ .]?(?:dir|directory|folder|path|root|location)?")
+GAME_DIR_FILE_EXTS = ("", ".txt", ".cfg", ".path", ".dir")
 
 # Environment variables a script may read that are the same for the launcher's start and the user's own start.
 KNOWN_ENV = ("LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP", "PROGRAMFILES", "PROGRAMFILES(X86)",
@@ -342,8 +345,11 @@ def tokenize(code: str) -> list[Tok]:
             toks.append(Tok("punct", "::", start, space))
             i += 2
         elif c in "(){}[],=|&!.+":
-            if c == "[" and space and re.match(r"\[[A-Za-z_][A-Za-z0-9_.]*(?:\[\])?\]", code[i:]) and not (
-                    toks and toks[-1].kind == "var" and not space):
+            # [type] where an expression starts (after a space, "(", ",", "=", an operator...); right after a value
+            # ($x[0], $(...)[1], 'a'[0]) it is an index.
+            if c == "[" and re.match(r"\[[A-Za-z_][A-Za-z0-9_.]*(?:\[\])?\]", code[i:]) and (
+                    space or not toks or toks[-1].kind in ("nl", "dash", "redir")
+                    or (toks[-1].kind == "punct" and toks[-1].value not in (")", "]", "}"))):
                 m = re.match(r"\[([A-Za-z_][A-Za-z0-9_.]*(?:\[\])?)\]", code[i:])
                 toks.append(Tok("type", m.group(1), start, space))
                 i += len(m.group(0))
@@ -1438,6 +1444,8 @@ class Script:
                 return self.reader.env_value(path[4:].lower(), self.env) is not None
             if is_game_path(path):
                 return True          # the launcher's game folder: the launcher checks it before every start
+            if self.reader.game_dir_file(path, self.path):
+                return True          # game-dir.txt not written yet: the launcher's game folder stands in for it
             kind = _text(opts.get("pathtype", "")).lower()
             if kind == "leaf":
                 return os.path.isfile(path)
@@ -1615,7 +1623,8 @@ class Script:
 class StarterReader:
     """Reads one starter file and the scripts it calls."""
 
-    def __init__(self, root: str, exe: str, prefix: str | None, game_dir: str | None = None):
+    def __init__(self, root: str, exe: str, prefix: str | None, game_dir: str | None = None, without=()):
+        self.without = {name.lower().lstrip("-") for name in without}   # switches left off a script's call
         self.game_dir = game_dir or GAME_TOKEN     # what the starter's own game folder is read as
         self.game_dir_found = None           # {"source": file or variable, "value": the starter's own folder}
         self.root = os.path.abspath(root)
@@ -1707,11 +1716,31 @@ class StarterReader:
                 del env[key]
 
     # -- files
+    def game_dir_file(self, path: str, script: str) -> str | None:
+        """The full path of `path` when it is the package's game-folder file and that file is not there yet: a file
+        of the package whose name says it names the game's folder (game-dir.txt, game_path.txt...), which the
+        package's own configure step writes. The launcher passes its own game folder in its place, so a package that
+        was never configured is read as one that was: its check of the file holds, its read gives the launcher's
+        folder. None for any other path."""
+        if not isinstance(path, str) or not path or is_game_path(path):
+            return None
+        full = os.path.normpath(path if os.path.isabs(path) else os.path.join(os.path.dirname(script), path))
+        stem, ext = os.path.splitext(os.path.basename(full).lower())
+        if ext not in GAME_DIR_FILE_EXTS or not GAME_DIR_FILE_RX.fullmatch(stem):
+            return None
+        if not inside(full, self.root) or os.path.exists(full):
+            return None
+        return full
+
     def read_file(self, path: str, script: str):
         full = path if os.path.isabs(path) else os.path.join(os.path.dirname(script), path)
         full = os.path.normpath(full)
         if not inside(full, self.root):
             return Unknown(f"reads {path} outside the package")
+        if self.game_dir_file(full, script):
+            self.reads["game_dir_file"] = full
+            self.game_dir_found = {"source": self.rel(full), "value": None}
+            return self.game_dir
         text = read_text(full)
         if text is None:
             return Unknown(f"cannot read {self.rel(full)}")
@@ -1832,7 +1861,8 @@ class StarterReader:
                     holds = subject in local or any(k.lower() == subject.lower() for k in local) or (
                         self.env_value(subject.lower(), {}) is not None)
                 else:
-                    holds = None if is_unknown(subject) else (True if is_game_path(subject) else os.path.exists(subject))
+                    holds = None if is_unknown(subject) else (
+                        True if is_game_path(subject) or self.game_dir_file(subject, path) else os.path.exists(subject))
                 if holds is None:
                     self.unknown(f"{self.rel(path)} decides at run time: {self.snippet(line)}")
                     continue
@@ -1872,15 +1902,25 @@ class StarterReader:
                 continue
             m = re.match(r'set\s+(/[ap]\s+)?"?([^=" ]+)=(.*)$', line, re.I)
             if m:
-                if m.group(1):
-                    self.consider_unknown(line, path)
-                    continue
                 name = m.group(2)
                 value = m.group(3)
-                if value.endswith('"') and line[len("set"):].lstrip().startswith('"'):
-                    value = value[:-1]
-                value = self.expand_cmd(value, here, local, args)
-                if name.upper().endswith("GAME_DIR") and not is_unknown(value):
+                if m.group(1) and m.group(1).strip().lower() == "/p" and value.lstrip().startswith("<"):
+                    # set /p X=<file: the first line of a file of the package (the game folder's file, often).
+                    source = self.expand_cmd(value.lstrip()[1:].strip().strip('"'), here, local, args)
+                    text = Unknown(line) if is_unknown(source) else self.read_file(source, path)
+                    if is_unknown(text):
+                        self.consider_unknown(line, path)
+                        continue
+                    first = next((part for part in str(text).splitlines() if part.strip()), "")
+                    value = first.strip()
+                elif m.group(1):
+                    self.consider_unknown(line, path)
+                    continue
+                else:
+                    if value.endswith('"') and line[len("set"):].lstrip().startswith('"'):
+                        value = value[:-1]
+                    value = self.expand_cmd(value, here, local, args)
+                if name.upper().endswith("GAME_DIR") and not is_unknown(value) and not is_game_path(value):
                     # The game folder is the launcher's to pass.
                     self.game_dir_found = {"source": name, "value": value}
                     value = self.game_dir
@@ -1970,6 +2010,9 @@ class StarterReader:
                 else:
                     given[name] = True
             j += 1
+        for name in list(given):
+            if name.lower() in self.without:
+                del given[name]
         self.run_ps1(target, given, depth + 1)
 
     def run_ps1(self, path: str, given: dict, depth: int) -> None:
@@ -2036,11 +2079,13 @@ class StarterReader:
         return out
 
 
-def read_starter(root: str, starter: str, exe: str, prefix: str | None, game_dir: str | None = None) -> dict:
+def read_starter(root: str, starter: str, exe: str, prefix: str | None, game_dir: str | None = None,
+                 without=()) -> dict:
     """What `starter` (a .cmd/.bat of the package) would run, read statically: {file, chain, runs, calls, args, env,
-    env_clear, cwd, dirs, reads, options, option_source, params, output, unknown, fails, others}. `runs` is True when
-    it starts the runtime `exe` with --execute."""
-    reader = StarterReader(root, exe, prefix, game_dir)
+    env_clear, cwd, dirs, reads, options, option_source, params, output, unknown, fails, others, without}. `runs` is
+    True when it starts the runtime `exe` with --execute. `without`: switches (as "SeriesS") left off when the starter
+    calls a PowerShell script, as that script is started without them."""
+    reader = StarterReader(root, exe, prefix, game_dir, without)
     try:
         reader.run_cmd(os.path.abspath(starter), [])
     except Stop:
@@ -2072,6 +2117,7 @@ def read_starter(root: str, starter: str, exe: str, prefix: str | None, game_dir
         "calls": len(reader.calls),
         "env_from": dict(reader.env_from),
         "game_dir": reader.game_dir_found,
+        "without": [name.lstrip("-") for name in without],
     }
     if len(calls) > 1:
         result["unknown"].append(f"{result['file']} starts the runtime {len(calls)} times")

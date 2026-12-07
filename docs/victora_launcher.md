@@ -418,7 +418,7 @@ home folder as `~`, and leaves out the line of the programs that run on this PC.
 
 ### О лаунчере (About)
 
-The emblem and wordmark, the launcher's version (`appearance.VERSION`, 1.2.0), the checkout's commit and its date,
+The emblem and wordmark, the launcher's version (`appearance.VERSION`, 1.2.1), the checkout's commit and its date,
 the runtime's builds (`d3d12\target\play` and `diag`: when built, size, the features of `built-with.txt`), whether
 NVIDIA's DLSS files are in place, the package manifest, Python and Windows; what the launcher is and is not; the
 credits, read at run time: first the original Leonida project by NotRexed and contributors (the Credits of

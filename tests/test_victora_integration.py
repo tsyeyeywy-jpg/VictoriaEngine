@@ -660,9 +660,13 @@ class Sweep(unittest.TestCase):
         for action in ("dry-run", "prepare"):
             answer = c("POST", "/api/maintenance/run", {"action": action})
             self.assertTrue(answer["preview"])
+        buildable = os.path.isfile(os.path.join(REPO, "d3d12", "scripts", "build-nvidia.ps1"))
         for action in ("build", "build-play", "get-dlss"):
             c("POST", "/api/maintenance/run", {"action": action}, expect=400)          # not confirmed
-            if WINDOWS:     # (the build and the DLSS download are Windows scripts: refused elsewhere)
+            if WINDOWS and action != "get-dlss" and not buildable:
+                # The launcher's own folder is no Leonida checkout: nothing to build, said so (409).
+                c("POST", "/api/maintenance/run", {"action": action, "confirm": True}, expect=409)
+            elif WINDOWS:   # (the build and the DLSS download are Windows scripts: refused elsewhere)
                 self.assertTrue(c("POST", "/api/maintenance/run", {"action": action, "confirm": True})["preview"])
             else:
                 c("POST", "/api/maintenance/run", {"action": action, "confirm": True}, expect=400)

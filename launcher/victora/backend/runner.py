@@ -38,7 +38,6 @@ for a game started elsewhere the freshness of the status file and its pid's live
 """
 from __future__ import annotations
 
-import codecs
 import collections
 import ctypes
 import importlib.util
@@ -131,39 +130,10 @@ def _dict(value: object) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def oem_codepage() -> str | None:
-    """The console's OEM code page of this Windows as a codec name ("cp866" on a Russian system); None elsewhere.
-    Windows PowerShell writes a redirected console's text in it, so its own messages arrive that way."""
-    if not common.WINDOWS:
-        return None
-    try:
-        number = int(ctypes.windll.kernel32.GetOEMCP())
-    except (AttributeError, OSError, ValueError):
-        return None
-    name = f"cp{number}"
-    try:
-        codecs.lookup(name)
-    except LookupError:
-        return None
-    return name
-
-
-def decode_line(raw: bytes, oem: str | None = None) -> str:
-    """One line of the script's output as text: UTF-8 when it reads as UTF-8, else the OEM code page (Russian system
-    messages arrive in cp866), else UTF-8 with the bytes that do not read replaced. The line ending is dropped."""
-    data = bytes(raw).rstrip(b"\r\n")
-    if data.startswith(b"\xef\xbb\xbf"):
-        data = data[3:]
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        pass
-    if oem:
-        try:
-            return data.decode(oem)
-        except (UnicodeDecodeError, LookupError):
-            pass
-    return data.decode("utf-8", errors="replace")
+# A line of the script's output: UTF-8, else the console's OEM code page (backend/common.py: the tools' commands
+# read their output the same way).
+oem_codepage = common.oem_codepage
+decode_line = common.decode_line
 
 
 def mark_kind(line: str) -> str | None:

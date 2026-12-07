@@ -316,8 +316,8 @@ class AboutTest(Isolated):
     @unittest.skipIf(not os.path.isfile(os.path.join(REPO, "d3d12", "README.md")), "the credits are read from the runtime README of the full Leonida Continued checkout")
     def test_licence_credits_and_statement(self):
         info = appearance.about(self.ctx)
-        self.assertEqual(info["launcher"]["version"], "1.2.0")
-        self.assertEqual(appearance.VERSION, "1.2.0")
+        self.assertEqual(info["launcher"]["version"], "1.2.1")
+        self.assertEqual(appearance.VERSION, "1.2.1")
         self.assertEqual(info["licence"]["id"], "GPL-3.0-or-later")
         self.assertIn("GNU General Public License", info["licence"]["notice"])
         self.assertTrue(info["licence"]["present"])

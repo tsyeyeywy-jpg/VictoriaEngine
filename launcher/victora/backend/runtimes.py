@@ -99,8 +99,9 @@ starters = _starters()
 
 FILE = "runtimes"                 # <settings folder>\runtimes.json
 FORMAT = 1
-CHECKS = 3                        # the version of the checks and their texts: a runtime checked by older ones is checked
-                                  # again (and identified again: 3 knows any fork's family and package layout)
+CHECKS = 4                        # the version of the checks and their texts: a runtime checked by older ones is checked
+                                  # again (and identified again: 3 knows any fork's family and package layout; 4 a
+                                  # package not set up yet, and the console a starter's script takes as a switch)
 STATUSES = ("supported", "partial", "unsupported")
 STATUS_NAMES = {"supported": Msg('Supported'), "partial": Msg('Partially supported'),
                 "unsupported": Msg('Unsupported')}
@@ -1025,12 +1026,18 @@ def analyse_package(root: str, exe: str, prefix: str | None, roles=(), runs: lis
             default.append(result)
         else:
             limits.append(tr('{0} passes --console {1}, which the launcher does not know.', _starter_name(result), console))
+    switched = {} if default else _switched_starters(root, exe, prefix, explicit)
     for console in CONSOLES:
         other = [c for c in CONSOLES if c != console][0]
         if console in explicit:
             out["by_console"][console] = {"starter": explicit[console], "how": "explicit"}
             mapped.append(tr('{0}: started as {1} starts it (--console {2}).', CONSOLE_TITLES[console],
                              _starter_name(explicit[console]), console))
+        elif console in switched:
+            result, switch = switched[console]
+            out["by_console"][console] = {"starter": result, "how": "switch"}
+            mapped.append(tr('{0}: started as {1} starts it without {2} (the package has no starter of its own for it).',
+                             CONSOLE_TITLES[console], _starter_name(result), "-" + switch))
         elif default and other in explicit:
             out["by_console"][console] = {"starter": default[0], "how": "default"}
             mapped.append(tr('{0}: started as {1} starts it (no --console: the runtime\'s own choice; the package\'s other starter is the {2} one).',
@@ -1057,6 +1064,32 @@ def analyse_package(root: str, exe: str, prefix: str | None, roles=(), runs: lis
         items[:] = unique
     seen = set()
     problems[:] = [p for p in problems if not (str(p["text"]) in seen or seen.add(str(p["text"])))]
+    return out
+
+
+def _switched_starters(root: str, exe: str, prefix: str | None, explicit: dict) -> dict:
+    """{console: (starter result, switch)} for a console no starter of the package asks for, when the starter of the
+    other console asks for its own through a switch of the PowerShell script it calls (series-s.cmd → bin\\launch.ps1
+    -SeriesS): that starter read again without the switch, as the package's series-x.cmd would start the script.
+    Taken only when, without the switch, the script passes that console or none at all (the runtime's own choice,
+    the one the switch does not ask for)."""
+    out = {}
+    for console in CONSOLES:
+        other = [c for c in CONSOLES if c != console][0]
+        if console in explicit or other not in explicit:
+            continue
+        source = explicit[other]
+        switches = [d["name"] for declared in (source.get("declared") or {}).values() for d in declared
+                    if d["given"] and CONSOLE_SWITCHES.get(("-" + d["name"]).lower()) == other]
+        for switch in switches:
+            try:
+                again = starters.read_starter(root, os.path.join(root, source["file"]), exe, prefix, without=(switch,))
+            except Exception:   # noqa: BLE001 (as in starters_running: not followed, the package is still found)
+                traceback.print_exc()
+                continue
+            if again["runs"] and isinstance(again["args"], list) and _console_of(again["args"]) in (console, None):
+                out[console] = (again, switch)
+                break
     return out
 
 
@@ -1166,8 +1199,12 @@ def _map_starter(root, exe, prefix, roles, result, mapped, limits, problems, not
                   os.path.relpath(output, root) if starters.inside(output, root) else output)
         if note not in notes:
             notes.append(note)
-    if result.get("game_dir") and out["game_dir"] is None:
-        out["game_dir"] = result["game_dir"]
+    game_dir = result.get("game_dir")
+    if game_dir and game_dir.get("value") is None:
+        mapped.append(tr('{0} is not there yet (the package\'s own setup writes it): the launcher passes its own game folder in its place.',
+                         game_dir.get("source") or "game-dir.txt"))
+    if game_dir and out["game_dir"] is None:
+        out["game_dir"] = game_dir
 
 
 def _chain_mentions(root: str, result: dict, word: str) -> bool:
@@ -1295,8 +1332,10 @@ class ForkPackage(Adapter):
                 if role in roles and key not in env and os.path.isdir(folder):
                     env[key] = folder
         cwd = result["cwd"] if isinstance(result["cwd"], str) and result["cwd"] else root
-        return {"argv": [exe] + args, "cwd": cwd, "env": env, "dropped": [], "notes": notes,
-                "starter": _starter_name(result)}
+        starter = _starter_name(result)
+        if result.get("without"):
+            starter = tr('{0} without {1}', starter, ", ".join("-" + s for s in result["without"]))
+        return {"argv": [exe] + args, "cwd": cwd, "env": env, "dropped": [], "notes": notes, "starter": starter}
 
 
 def _package_runtime(root: str):
@@ -1473,6 +1512,25 @@ def identify(path: str) -> list[dict]:
     for record in _package_records(path):
         found.append(inspect(record))
     return found
+
+
+def identify_folder_or_below(path: str) -> list[dict]:
+    """identify() of a path the user names (or one of the launcher's own places): a folder that holds no runtime in a
+    layout of its own is looked into one level down, so that a package keeping its runtime in a folder of its own
+    (Launcher\\ beside Game\\, Larp\\ inside the folder it was extracted to) is found from its outer folder."""
+    records = identify(path)
+    if records or not os.path.isdir(path):
+        return records
+    try:
+        names = sorted(os.listdir(path), key=str.lower)
+    except OSError:
+        return []
+    for name in names[:64]:
+        sub = os.path.join(path, name)
+        if name.lower() in SKIP_DIRS or not os.path.isdir(sub):
+            continue
+        records += identify(sub)
+    return records
 
 
 def _checkout_of(exe: str) -> str | None:
@@ -1698,12 +1756,7 @@ def discover_own(ctx) -> None:
     for path, source in own_places(ctx):
         if not os.path.exists(path):
             continue
-        records = identify(path)
-        if not records and os.path.isdir(path):
-            for name in sorted(os.listdir(path)):
-                sub = os.path.join(path, name)
-                if os.path.isdir(sub):
-                    records += identify(sub)
+        records = identify_folder_or_below(path)
         if records:
             remember(ctx, records, source)
 
@@ -1908,7 +1961,7 @@ def _add(ctx, body: dict) -> dict:
 
 
 def _add_path(ctx, path: str, source: str) -> dict:
-    records = identify(path)
+    records = identify_folder_or_below(path)
     if not records:
         raise ApiError(tr('No runtime was found in {0}. Choose the folder of a runtime package (Leonida, VIctory, LARP or a fork of them, with its executable at the top, in bin or in target), a Leonida or VIctory checkout, or a runtime executable.', path),
                        status=404)

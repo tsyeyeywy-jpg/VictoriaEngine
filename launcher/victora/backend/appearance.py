@@ -47,7 +47,7 @@ common = _common()
 ApiError = common.ApiError
 Msg, tr, pl = common.Msg, common.tr, common.pl
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 PREFS_FILE = "appearance"
 
 ACCENTS = ("violet", "pink", "cyan", "green", "orange", "gold", "red", "blue")

@@ -1401,6 +1401,7 @@ export default {
 "There have been no launches in this launcher session yet.": "В этой сессии лаунчера запусков ещё не было.",
 "There is enough memory, video memory and drive space for a launch now ({0}).": "Памяти, видеопамяти и места на дисках сейчас хватает для запуска ({0}).",
 "There is no LICENSE file in the repository root.": "Файла LICENSE нет в корне репозитория.",
+"There is no Leonida checkout to build: the active runtime is not one. Choose the folder of a Leonida checkout in Settings → Runtime; its leonida.exe is built there.": "Собирать нечего: активный рантайм — не исходники Leonida. Выберите папку исходников Leonida в Настройки → Рантайм: leonida.exe собирается в ней.",
 "There is no log folder yet": "Папки журналов ещё нет",
 "There is no log folder yet: the first launch will create it.": "Папки журналов ещё нет: её создаст первый запуск.",
 "There is no such folder: there will be no mods while it does not exist.": "Такой папки нет: модов не будет, пока её нет.",

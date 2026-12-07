@@ -17,6 +17,7 @@ form of what is here.
 from __future__ import annotations
 
 import base64
+import codecs
 import collections
 import copy
 import ctypes
@@ -34,7 +35,7 @@ import threading
 import time
 import traceback
 
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 APP_NAME = "VICTORA Engine Launcher"
 HERE = os.path.dirname(os.path.abspath(__file__))          # launcher/victora/backend
 ROOT = os.path.dirname(HERE)                               # launcher/victora
@@ -999,6 +1000,41 @@ def quiet_run(command: list, timeout: float = 10.0, cwd: str | None = None) -> t
     return done.returncode, done.stdout
 
 
+def oem_codepage() -> str | None:
+    """The console's OEM code page of this Windows as a codec name ("cp866" on a Russian system); None elsewhere.
+    Windows PowerShell and cmd write a redirected console's text in it, so their own messages arrive that way."""
+    if not WINDOWS:
+        return None
+    try:
+        number = int(ctypes.windll.kernel32.GetOEMCP())
+    except (AttributeError, OSError, ValueError):
+        return None
+    name = f"cp{number}"
+    try:
+        codecs.lookup(name)
+    except LookupError:
+        return None
+    return name
+
+
+def decode_line(raw: bytes, oem: str | None = None) -> str:
+    """One line of a command's output as text: UTF-8 when it reads as UTF-8, else the OEM code page (Russian system
+    messages arrive in cp866), else UTF-8 with the bytes that do not read replaced. The line ending is dropped."""
+    data = bytes(raw).rstrip(b"\r\n")
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    if oem:
+        try:
+            return data.decode(oem)
+        except (UnicodeDecodeError, LookupError):
+            pass
+    return data.decode("utf-8", errors="replace")
+
+
 def run_process(ctx: Context, command: list, cwd: str | None = None, on_line=None, progress: Progress | None = None,
                 ) -> int:
     """Runs a console command to its end and returns its exit code, handing each line of its output to on_line(line)
@@ -1015,9 +1051,10 @@ def run_process(ctx: Context, command: list, cwd: str | None = None, on_line=Non
     if progress is not None:
         progress.on_cancel(lambda: ctx.core.stop_tree(process))
     emit = on_line if on_line is not None else ctx.log
+    oem = oem_codepage()
     try:
         for raw in process.stdout:
-            emit(raw.decode("utf-8", errors="replace").rstrip("\r\n"))
+            emit(decode_line(raw, oem))
     finally:
         code = process.wait()
     if progress is not None:

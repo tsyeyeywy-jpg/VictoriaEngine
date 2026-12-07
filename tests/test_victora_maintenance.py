@@ -617,6 +617,7 @@ class GuardTests(Base):
                     raise AssertionError(f"subprocess.{name} in preview")
                 return getattr(real_subprocess, name)
 
+        write(m.build_script(self.ctx), b"# the build script of a Leonida checkout\n")
         m.subprocess = NoProcesses()
         try:
             for action in m.SPAWNING:
@@ -647,6 +648,32 @@ class GuardTests(Base):
         for action in ("build", "build-play", "get-dlss"):
             with self.assertRaises(ApiError):
                 m.run_action(self.ctx, {"action": action})
+
+    def test_no_build_without_a_leonida_checkout(self):
+        """The launcher's own folder (no runtime chosen, or one that is not a Leonida checkout) has no build script:
+        the build is refused with the reason, nothing is run (powershell -File of a missing script ended 0xFFFD0000)."""
+        ctx = self.make_ctx(can_run=True)
+        self.assertFalse(m.can_build(ctx))
+        for action in ("build", "build-play"):
+            with self.subTest(action=action):
+                with self.assertRaises(ApiError) as caught:
+                    m.run_action(ctx, {"action": action, "confirm": True})
+                self.assertEqual(caught.exception.status, 409)
+                self.assertIn("Leonida checkout", caught.exception.message)
+        self.assertEqual(self.spawned, [])
+        write(m.build_script(ctx), b"# the build script of a Leonida checkout\n")
+        self.assertTrue(m.can_build(ctx))
+        if common.WINDOWS:
+            self.assertEqual(m.action_command(ctx, "build-play")[-2:], ["-Profile", "play"])
+
+
+class OutputTests(unittest.TestCase):
+    def test_a_command_s_output_in_the_oem_code_page(self):
+        """Windows PowerShell's own messages reach a redirected output in the OEM code page (cp866 on a Russian
+        Windows): they are read so, not shown as replacement characters."""
+        text = "(C) Корпорация Майкрософт (Microsoft Corporation). Все права защищены."
+        self.assertEqual(common.decode_line(text.encode("cp866") + b"\r\n", "cp866"), text)
+        self.assertEqual(common.decode_line(text.encode("utf-8") + b"\n", "cp866"), text, "UTF-8 first")
 
 
 class ResetTests(Base):

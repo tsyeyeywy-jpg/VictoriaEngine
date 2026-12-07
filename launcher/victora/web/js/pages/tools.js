@@ -717,8 +717,11 @@ export default {
     }
 
     function renderBuilds() {
-      buildBody.replaceChildren(pair(...data.builds.map(buildTile)));
-      const off = !data.windows || buildJob.busy() || blocked();
+      const buildable = data.can_build !== false;
+      buildBody.replaceChildren(buildable
+        ? pair(...data.builds.map(buildTile))
+        : ui.banner({ kind: "info", text: t("There is no Leonida checkout to build: the active runtime is not one. Choose the folder of a Leonida checkout in Settings → Runtime; its leonida.exe is built there.") }));
+      const off = !data.windows || !buildable || buildJob.busy() || blocked();
       buildBtn.setDisabled(off);
       buildPlayBtn.setDisabled(off);
     }

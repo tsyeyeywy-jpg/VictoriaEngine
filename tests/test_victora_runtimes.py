@@ -924,6 +924,100 @@ class ForkPackages(Case):
         with open(os.path.join(self.root, "game-dir.txt"), encoding="utf-8") as f:
             self.assertEqual(f.read().strip(), theirs, "the file is left as it is")
 
+    def test_a_package_never_configured(self):
+        """No game-dir.txt yet (the package's configure step writes it) and a starter that stops without it: the
+        launcher's own game folder stands in for it, and the package is found from its executable."""
+        exe = fork_package(self.root, game=None)
+        launch = FORK_LAUNCH.replace(
+            "$gameDir = (Get-Content (Join-Path $here 'game-dir.txt') -TotalCount 1).Trim()",
+            "$gameFile = Join-Path $here 'game-dir.txt'\n"
+            "if (-not (Test-Path $gameFile)) { throw 'no game-dir.txt: run configure.cmd first' }\n"
+            "$gameDir = (Get-Content $gameFile -TotalCount 1).Trim()")
+        self.assertNotEqual(launch, FORK_LAUNCH)
+        write(os.path.join(self.root, "bin", "launch.ps1"), launch)
+        before = tree_state(self.root)
+        record = runtimes.identify(exe)[0]
+        self.assertEqual((record["adapter"], record["path"], record["exe"]), ("fork-package", self.root, exe),
+                         self.problems_text(record))
+        self.assertEqual(record["status"], "partial", self.problems_text(record))
+        self.assertEqual(len(record["limits"]), 1, record["limits"])
+        self.assertIn("game-dir.txt is not there yet", " ".join(record["mapped"]))
+        self.assertIsNone(record["game_dir_starter"])
+        runtimes.remember(self.ctx, [record], "manual", activate=True)
+        self.assertEqual(runtimes.preflight_notes(self.ctx), [], "no folder of its own to differ from the launcher's")
+        for console in runtimes.CONSOLES:
+            with self.subTest(console=console):
+                self.ctx.modules["config"] = fake_config(console=console)
+                self.assertEqual(runtimes.launch_plan(self.ctx)["argv"], fork_argv(exe, self.game, console))
+        self.assertEqual(tree_state(self.root), before, "nothing is written into the package")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "game-dir.txt")))
+
+    def test_one_starter_and_a_console_switch(self):
+        """Only series-s.cmd at the top, calling bin\\launch.ps1 -SeriesS: Xbox Series X is that script without the
+        switch, as the package's series-x.cmd would start it."""
+        exe = fork_package(self.root, game=self.game)
+        os.remove(os.path.join(self.root, "series-x.cmd"))
+        record = runtimes.identify(self.root)[0]
+        self.assertEqual({c: v["how"] for c, v in record["consoles"].items()},
+                         {"series-s": "explicit", "series-x": "switch"})
+        self.assertEqual(len(record["limits"]), 1, record["limits"])
+        self.assertIn("no profile", self.limits_text(record), "the console choice reaches it")
+        self.assertIn("without -SeriesS", " ".join(record["mapped"]))
+        runtimes.remember(self.ctx, [record], "manual", activate=True)
+        for console in runtimes.CONSOLES:
+            with self.subTest(console=console):
+                self.ctx.modules["config"] = fake_config(console=console)
+                plan = runtimes.launch_plan(self.ctx)
+                self.assertEqual(plan["argv"], fork_argv(exe, self.game, console))
+                self.assertEqual({k: v for k, v in plan["env"].items() if v is not None}, fork_env(self.root))
+                self.assertEqual("without -SeriesS" in plan["starter"], console == "series-x", plan["starter"])
+
+    def test_found_from_the_folder_it_was_extracted_into(self):
+        outer = os.path.join(self.tmp, "Downloads", "ACME 0.4")
+        self.root = os.path.join(outer, "Acme")
+        exe = fork_package(self.root, game=self.game)
+        os.makedirs(os.path.join(outer, "Game"))
+        self.assertEqual(runtimes.identify(outer), [], "identify() reads the folder's own layout only")
+        records = runtimes.identify_folder_or_below(outer)
+        self.assertEqual([(r["adapter"], r["path"], r["exe"]) for r in records], [("fork-package", self.root, exe)])
+        self.ctx.pick_folder = lambda *a, **k: outer
+        answer = self.post("add", {"kind": "folder"})
+        self.assertEqual(answer["added"], [runtimes.runtime_id("fork-package", self.root)])
+
+    def test_a_cmd_starter_reading_its_game_folder_file(self):
+        root = os.path.join(self.tmp, "cmd fork set p")
+        exe = make_pe(os.path.join(root, "acme.exe"), words=ACME_WORDS, size=BIG)
+        write(os.path.join(root, "Play.cmd"),
+              "@echo off\n"
+              "if not exist \"%~dp0game-dir.txt\" (\n"
+              "  echo run setup.cmd first\n"
+              "  exit /b 2\n"
+              ")\n"
+              "set /p GAME=<\"%~dp0game-dir.txt\"\n"
+              "\"%~dp0acme.exe\" run \"%GAME%\\game_scarlett_master.exe\" --console series-s --execute\n")
+        for theirs in (None, "E:\\Their Game"):
+            with self.subTest(theirs=theirs):
+                if theirs is not None:
+                    write(os.path.join(root, "game-dir.txt"), theirs + "\n")
+                record = runtimes.identify(root)[0]
+                self.assertEqual((record["adapter"], record["exe"]), ("fork-package", exe), self.problems_text(record))
+                self.assertEqual(record["game_dir_starter"], theirs)
+                self.assertNotIn("set /p", self.limits_text(record), "the line is followed, not named")
+                runtimes.remember(self.ctx, [record], "manual", activate=True)
+                self.ctx.modules["config"] = fake_config(console="series-s")
+                self.assertEqual(runtimes.launch_plan(self.ctx)["argv"],
+                                 [exe, "run", os.path.join(self.game, runtimes.GAME_EXE), "--console", "series-s",
+                                  "--execute"])
+
+    def test_switches_declared_first_in_param(self):
+        params = next(n.a for n in starters.Parser("param([switch]$Intro, [switch]$SeriesS, [string]$Game = 'x')\n")
+                      .script() if n.kind == "param")
+        self.assertEqual([(name, switch) for name, switch, _ in params],
+                         [("Intro", True), ("SeriesS", True), ("Game", False)])
+        for code in ("$a[b]", "($a)[b]", "$a.b[c]"):
+            self.assertNotIn("type", [t.kind for t in starters.tokenize(code)], code)
+        self.assertIn("type", [t.kind for t in starters.tokenize("$x = ([int]$y)")])
+
     def test_a_cmd_starter_with_set_lines(self):
         root = os.path.join(self.tmp, "cmd fork")
         exe = make_pe(os.path.join(root, "bin", "acme.exe"), words=ACME_WORDS, size=BIG)
